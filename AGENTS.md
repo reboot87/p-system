@@ -96,7 +96,7 @@
 | 公共头自包含 | `cmake --build build --target check-public-headers` | 无 `Self-containment check FAILED` |
 | 工具插件 ABI（无 SDK，仅 Linux/macOS） | `bash scripts/check-tool-abi.sh`（或 `cmake --build build --target check-tool-abi`） | `check-tool-abi: PASSED (...)` |
 | 全量构建 | `cmake --build build --config Release` | 退出 0，无 `error`/`LNK` |
-| 全部测试 | `ctest --test-dir build -C Release` | `100% tests passed`（当前 33/33） |
+| 全部测试 | `ctest --test-dir build -C Release` | `100% tests passed`（当前 34/34） |
 | x86 一致性 | `cmake --build build-x86 --config Release --target airecord airui_textbox_lab` | 退出 0 |
 
 - CI **阻塞合并**的门禁只有三个 job：`full build (windows / VS2022 Win32)`、
@@ -433,7 +433,7 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   （**45 受检 / 0 豁免 / 闭包 228 文件 / 0 平台引用**，`.sh` 与 `.ps1` 两版
   一致）、公共头自包含 PASSED、两个 Skia 语法目标（`airui_skia_mock_syntax`
   与 `airui_skia_winport_syntax`）PASSED（x64 与 x86 都编过）、全量构建
-  0 错误、ctest **33/33**。
+  0 错误、ctest **34/34**。
 - 批次 7（2026-11-27）：禁词表补齐 Windows 标量类型 / 结构 / 宏命名空间；
   门禁入口加入 `platform/skia/airui`（5 个头），并加“0 入口即失败”保护；
   `SkiaSurface.h` 的原生 surface 参数由具体句柄类型改为 `void*`；
@@ -551,6 +551,19 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   target 只在 `NOT WIN32` 定义（Windows 用样例 DLL + `test_tool_abi` 覆盖）。
   工具 ABI 头与 toolbox 源码不在公开头门禁范围，改由该脚本约束 include。
   本批 ctest 从 31 增到 **33**；core-clean 仍 57 文件、公共头仍 45/228。
+- 批次 19（2026-11-29，跟进二十二）：工具箱 v0.9 收尾。
+  `CollectorPluginHost`（`src/toolbox/CollectorPluginHost.*`）扫描
+  `<exe>\plugins` 或 `AIRUI_TOOL_DLL`（目录/单文件，显式 `SetDirectory`
+  优先），含一层子目录，只 `Load(path, SERVICE)`；能力位只声明真实拥有的
+  `log + alloc`；默认目录缺失时零日志零装载。`airecordd` 在
+  `SERVICE_RUNNING` 之前 `Start()`、停止路径 `Stop()`（软卸载），并链接
+  `airui-toolbox-win32`。样例加 `AIRUI_TOOL_SAMPLE=4` 的 `tool-dual`
+  （ui lazy + service eager）；`ToolLoader::Instance(id, ctx)` 为只读访问器。
+  新增 `airui-tool-sdk` INTERFACE（`src/` + `AIRUI_TOOL_BUILD=1`）与
+  `test_collector_host`（Windows，36 断言）；`test_tool_abi` 增至 80 断言。
+  **文档修正**：上下文过滤发生在 `LoadLibraryW` 之后（manifest 在 DLL 里），
+  真实语义是「不 create、不进注册表」，只有 PE / ABI 预检失败才不加载 DLL。
+  本批 ctest 从 33 增到 **34**；core-clean 仍 57 文件、公共头仍 45/228。
 - 平台层剥离（§ 5）**公开头阶段已全部完成**：批次 1~6 落地——`types.h` 的
   static_assert + 平台中立别名（含 `vkey::*` / `mb::*` / `dt::*`）、4 个头
   清零签名（Responsive/ThemeJson/DrawCall/Accessibility/Fonts）、15 个 Win32

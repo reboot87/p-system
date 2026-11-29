@@ -56,7 +56,7 @@ Windows 安装包由 **NSIS**（Modern UI 2、管理员权限）生成。它是�
   `scripts/check-core-linux-smoke.sh`、`scripts/check-skia-syntax.sh`、
   `scripts/check-tool-abi.sh`（工具插件 ABI 头只允许 `<stddef.h>`/`<stdint.h>`，
   C99 + C++17 编译插件 / 宿主 / 平台无关工具箱源；该 target 只在非 Windows 定义，
-  Windows 由样例 DLL + `test_tool_abi` 覆盖）；
+  Windows 由样例 DLL + `test_tool_abi` / `test_collector_host` 覆盖）；
   Windows 全量构建还会编 `airui_skia_mock_syntax`（MSVC + `AIRUI_SKIA_MOCK`
   语法检查 Skia 后端的 `_WIN32` 分支）与 `airui_skia_winport_syntax`（同上，
   但保留真 `<windows.h>`、只 mock Skia API，覆盖 `SkiaPainter` / `SkiaSurface` /

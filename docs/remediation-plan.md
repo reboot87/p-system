@@ -449,7 +449,7 @@ bash scripts/check-tool-abi.sh          # 工具插件 ABI 头 + 平台无关 to
 # airui_skia_winport_syntax：前者 MSVC + AIRUI_SKIA_MOCK 语法检查 Skia 后端的
 # _WIN32 分支，后者保留真 <windows.h>、只 mock Skia API）
 cmake --build build-cmake --config Release
-ctest --test-dir build-cmake -C Release --output-on-failure      # 默认 33/33
+ctest --test-dir build-cmake -C Release --output-on-failure      # 默认 34/34
 
 # Linux / macOS（P2-2 后应能全量构建）
 cmake -S . -B build-linux -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release

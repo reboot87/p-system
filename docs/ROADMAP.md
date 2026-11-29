@@ -805,3 +805,13 @@
   - **CMake**：`airui-toolbox`（平台无关静态库）+ `airui-toolbox-win32`（装载器）+ 3 个 `SHARED` 样例 + 两个测试；`check-tool-abi` target 只在非 Windows 定义（Windows 上 MSVC 没有 g++/cc，契约改由样例 DLL + `test_tool_abi` 覆盖）。
   - **实测**：x64 全量 Release `BUILD=0`、`ctest` **33/33**（新增 2 个）；x86 `airecord`、两个新测试与 3 个样例编译通过，两个新测试运行 PASS；`airui_skia_mock_syntax` / `airui_skia_winport_syntax` 退出 0；`check-core-clean` `.ps1`/`.sh` PASSED（57 文件）；公共头门禁 `.ps1`/`.sh` PASSED（45 受检 / 0 豁免 / 228 文件 / 0 平台引用）；`check-public-headers` 自包含 PASSED；`bash scripts/check-tool-abi.sh` PASSED。
   - **边界**：v0.9 剩余（`CollectorPluginHost` 接入 `airecordd`、`tool-dual` 双上下文样例、`airui-tool-sdk` INTERFACE target、`AIRUI_TOOL_DLL` 覆盖路径）未开始；工具 ABI 头与 toolbox 源码不在 airui 公开头门禁范围（非 `core/`、`win32/airui`、`skia/airui`），改由 `check-tool-abi.sh` 自力约束 include 白名单。
+
+- **2026-11-29（跟进二十二）：工具箱 v0.9 收尾——后台宿主接入 + 双上下文样例 + SDK target**
+  - **范围**：补齐跟进二十一的四项剩余，不动 App 导航；服务侧只增加「扫描 → 过滤 → 装载 → 停止时 destroy」，默认目录不存在时零日志零行为。
+  - **后台宿主**（`src/toolbox/CollectorPluginHost.*`）：目标目录优先级 `SetDirectory()` > `AIRUI_TOOL_DLL`（目录或单个 DLL）> `<exe 目录>\plugins`，相对路径按 exe 目录解析；扫描目标目录的 `*.dll` 与**一层**子目录，按名排序保证可重复；只调用 `ToolLoader::Load(path, SERVICE)`。能力位**只声明真实拥有的** `log + alloc`，缺能力的插件按不可用处理（DB / IPC 等接线留 v1.x）。日志通过注入的 `std::function` 输出，服务侧再转 `diag::Log`，测试可完全脱离日志文件。
+  - **服务接入**（`src/service/main.cpp`）：`SetSvcStatus(SERVICE_RUNNING)` 之前 `Start()`，停止路径在 `g_svcServer.Stop()` 后 `Stop()`（逆序 destroy，不 `FreeLibrary`）。`airecordd` 链接 `airui-toolbox-win32`；默认 `plugins\` 缺失时 `Start()` 返回 0 且不写日志，服务行为与引入插件前一致。
+  - **双上下文样例**：`tool_hello.cpp` 增加 `AIRUI_TOOL_SAMPLE=4`（`tool-dual`）：`ui` lazy + `service` eager，`create()` 按位掩码接受两个上下文。`ToolLoader` 增加 `Instance(id, ctx)` 只读访问器，`test_tool_abi` 新增第 10 节断言：同 DLL 两个上下文 handle 不同、`DestroyAll` 释放两次、各记一次 create/destroy。
+  - **SDK target**：`airui-tool-sdk`（INTERFACE）统一提供 `src/` include 与 `AIRUI_TOOL_BUILD=1`，四个样例改用 `target_link_libraries(... PRIVATE airui-tool-sdk)`，仓库外插件可照抄。
+  - **测试**：新增 `test_collector_host`（Windows，36 条断言）覆盖默认目录扫描、子目录、`AIRUI_TOOL_DLL` 目录/单文件、显式路径优先、默认目录缺失零日志、eager 即 create、`Stop()` 销毁；`test_tool_abi` 从 67 条增至 80 条断言。
+  - **文档修正**：原 SDK / 规划写的「未声明上下文的插件根本不 `LoadLibraryW`」不准确——manifest 在 DLL 里，上下文过滤必然发生在 `LoadLibraryW` 之后；真实语义是「不 `create`、不进注册表」，PE 位数与 ABI 预检失败才不 `LoadLibraryW`。文档已按实测改正。
+  - **实测**：x64 全量 Release `BUILD=0`、`ctest` **34/34**（新增 `test_collector_host`）；x86 `airecordd`、`test_tool_abi`、`test_collector_host` 编译通过且两个测试 PASS；`check-core-clean` `.ps1` PASSED（57 文件 / 0 引用）；公共头门禁 `.ps1` PASSED（45 受检 / 0 豁免 / 228 文件 / 0 平台引用）；`bash scripts/check-tool-abi.sh` PASSED。

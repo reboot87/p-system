@@ -1,6 +1,6 @@
 # 工具箱化与 DLL 可插拔插件 — 版本规划
 
-> 状态：**实施中** —— v0.9「契约层」已落地（ABI / 清单 / 注册表 / 装载器 / 样例 / 契约测试，见 §5.0）；后台宿主接入与双上下文样例尚未开始
+> 状态：**v0.9 已完成** —— 契约层 + 后台宿主 + 双上下文样例（ABI / 清单 / 注册表 / 装载器 / 样例 / 契约测试 / SDK target / 目录与环境变量发现，见 §5.0）
 > 日期：2026-11-09（实施状态 2026-11-29）　基线：`47b33b3`　现有 tag：`phase0-baseline`（建议补打 `v0.8` 作为单体态基线）
 > 修订：**v2 — 加载上下文与加载时机改由插件自己声明**（前台 / 后台可单独声明，也可两者都要）
 > 关联：`docs/ROADMAP.md`（历史阶段记录）、`docs/skia-backend.md`（DLL 插件范本）、`docs/design-patterns.md`（Command + Registry 约定）
@@ -213,7 +213,7 @@ manifest 由 `airui_tool_manifest()` 返回，示例（**前台页面 + 后台�
 }
 ```
 
-- **每个宿主都扫描同一份 `plugins/*/*.dll`**，先用 sidecar `manifest.json`（可选，不加载 DLL 就能列元信息）或 `manifest()` 读 `contexts[]`；**声明里不含自己上下文的插件直接跳过，根本不 `LoadLibraryW`**。
+- **每个宿主都扫描同一份 `plugins/*/*.dll`**。manifest 在 DLL 里，因此宿主先做 PE 位数预检与 `LoadLibraryW`，读到 `manifest()` 后立即按 `contexts[]` 过滤：**声明里不含自己上下文的插件不会 `create`、不进入注册表，模块装载后也不再被使用**（物理卸载仍是 v2.0 的事）。
 - 加载顺序：读 PE Machine 判位数 → `LoadLibraryW` → 解析符号 → `abi()` 严格相等 → `manifest()` 校验 schema / `contexts` / `requires` 与本上下文 caps → `load.mode` 排程 → `create(host, ctx)` → 注册到 `ToolRegistry(id, ctx)`。
 - 任一环节失败：记录**可读原因**（位数不符 / ABI 不符 / 缺符号 / 上下文未声明 / 缺能力 / manifest 非法 / create 失败），该**上下文实例**标记禁用，另一上下文与其它插件照常。参照 `PainterRegistry::Begin()` 的回退与 `LastError()` 风格。
 - `contexts[].load.mode` 缺省：UI 侧默认 `lazy`，服务侧**强制 `eager`**（不接受 `lazy`，采集不能等用户点开）。`arch` 由宿主实测，**不信任插件自报**。
@@ -293,21 +293,20 @@ manifest 由 `airui_tool_manifest()` 返回，示例（**前台页面 + 后台�
 | 工具插件 ABI v1 | `src/pluginapi/airui_tool_abi.h` | ✅ `AIRUI_TOOL_ABI 1`、`AiruiContext` / `AiruiLoadMode`、10 个 caps、11 个事件、`AiruiHostApi`、`AiruiToolEvent`、5 个导出符号名 |
 | 清单模型 + 解析 | `src/toolbox/ToolManifest.{h,cpp}` | ✅ 平台无关；拒绝 service+lazy、重复 context、未知 `requires`、尾部垃圾；未知字段整段跳过 |
 | 注册表 | `src/toolbox/ToolRegistry.{h,cpp}` | ✅ 平台无关；`(id, context)` 复合键、同键替换保位、`Available` / `LastError` / `List` / `All` / `Clear`、`[tool] ` 日志钩子 |
-| Windows 装载器 | `src/toolbox/ToolLoader.{h,cpp}` | ✅ PE Machine 预检 → `LoadLibraryW` → 5 符号 → ABI 严格相等 → 清单校验 → 上下文过滤 → `requires ⊆ caps` → eager 即 create；lazy 由 `Dispatch` 触发；`DestroyAll` 软卸载 |
-| 样例（一份源三种声明） | `samples/tool-hello/tool_hello.cpp` | ✅ `tool-hello`（ui/lazy）、`tool-beacon`（service/eager）、`tool-abi2`（abi=2，必被拒） |
-| 契约测试 | `tests/test_tool_registry.cpp` / `tests/test_tool_abi.cpp` | ✅ 平台无关 84 条断言；Windows 真 DLL 67 条断言（x64 与 x86 均 PASS） |
+| Windows 装载器 | `src/toolbox/ToolLoader.{h,cpp}` | ✅ PE Machine 预检 → `LoadLibraryW` → 5 符号 → ABI 严格相等 → 清单校验 → 上下文过滤 → `requires ⊆ caps` → eager 即 create；lazy 由 `Dispatch` 触发；`DestroyAll` 软卸载；`Instance()` 只读访问器供白盒断言 |
+| 后台宿主 | `src/toolbox/CollectorPluginHost.{h,cpp}` | ✅ 扫描目录 / 一层子目录，按 service 过滤；能力位只声明 `log + alloc`；注入日志；默认目录缺失零日志零装载；`Stop()` 逆序 destroy |
+| 服务接入 | `src/service/main.cpp` | ✅ `SERVICE_RUNNING` 之前 `Start()`（`<exe>\plugins`），停止路径 `Stop()`；日志经 UTF-8→宽字符转 `diag::Log` |
+| 样例（一份源四种声明） | `samples/tool-hello/tool_hello.cpp` | ✅ `tool-hello`（ui/lazy）、`tool-beacon`（service/eager）、`tool-abi2`（abi=2，必被拒）、`tool-dual`（ui lazy + service eager，双实例） |
+| 契约测试 | `tests/test_tool_registry.cpp` / `test_tool_abi.cpp` / `test_collector_host.cpp` | ✅ 84 条平台无关断言；80 条真 DLL 断言；36 条宿主扫描断言（x64 与 x86 均 PASS） |
 | ABI 门禁 | `scripts/check-tool-abi.sh` | ✅ 头只依赖 `<stddef.h>`/`<stdint.h>`；C99 + C++17 编译插件 / 宿主 / 工具箱源；CI `airui-core` 作业执行 |
-| 作者文档 | `docs/toolbox-plugin-sdk.md` | ✅ 符号、清单、HostApi、事件、内存所有权、双上下文约束、位数矩阵 |
+| SDK target | `CMakeLists.txt` 的 `airui-tool-sdk` | ✅ INTERFACE：`src/` include 路径 + `AIRUI_TOOL_BUILD=1`；样例与外部插件复用 |
+| 发现路径 | `CollectorPluginHost::Target()` | ✅ 显式 `SetDirectory` > `AIRUI_TOOL_DLL`（目录或单个 DLL）> `<exe>\plugins`；相对路径按 exe 目录解析 |
+| 作者文档 | `docs/toolbox-plugin-sdk.md` | ✅ 符号、清单、HostApi、事件、内存所有权、双上下文约束、位数矩阵、发现路径 |
 
-**尚未开始（v0.9 剩余，属于后续批次）**
-
-- `CollectorPluginHost` 接入 `airecordd`（后台只做扫描 / 过滤 / 装载，行为零变化）。
-- `tool-dual`（`["ui","service"]`）样例与「同 DLL 双上下文各拿独立 handle」断言。
-- `airui-tool-sdk` INTERFACE target / CMake 模板。
-- `AIRUI_TOOL_DLL` 环境变量覆盖路径。
-
-> 本批刻意不动 `App` 导航与 service 启动路径：宿主还没有调用 `ToolLoader`，
-> 三个样例 DLL 只是被构建和测试驱动，装到 `plugins/` 目录不会改变任何现有行为。
+> 本批仍不动 `App` 导航；服务侧只增加「扫描 + 过滤 + 装载 + 停止时 destroy」，
+> 默认 `plugins/` 不存在时零日志零行为。`service` 宿主当前真实能力只有
+> `log + alloc`，声明 DB / IPC 等能力的插件会按「缺能力」判不可用——这是
+> 有意的：能力接线属于 v1.x，先保证声明与实际一致。
 
 ### v0.9 — 插件地基（零 UI 变化，但契约一次定死）
 
@@ -315,11 +314,11 @@ manifest 由 `airui_tool_manifest()` 返回，示例（**前台页面 + 后台�
 - `src/pluginapi/airui_tool_abi.h`：`AiruiContext` / `AiruiLoadMode` / HostApi v1（含 `notify_peer` / `peer_state`）/ 5 个导出符号 / 事件 POD / caps / `AIRUI_TOOL_ABI 1`。**双上下文与加载时机在这版就写进 ABI，避免以后破坏性改版。**
 - `ToolRegistry`：平台无关，复合键 `(id, context)`，同键替换、`Available()`、`LastError()`。
 - `ToolLoader`（前台）与 `CollectorPluginHost`（后台）：共用校验链，各自只加载声明包含自己上下文的插件；后台侧本版只做「扫描 + 过滤 + 装载」，不改变任何现有服务行为。
-- `airui-tool-sdk`（INTERFACE target）+ 三个同形状样例验证声明过滤：`tool-hello`（`["ui"]` / `lazy`）、`tool-beacon`（`["service"]` / `eager`）、`tool-dual`（`["ui","service"]` / `background+eager`）。
+- `airui-tool-sdk`（INTERFACE target）+ 四个同形状样例验证声明过滤：`tool-hello`（`["ui"]` / `lazy`）、`tool-beacon`（`["service"]` / `eager`）、`tool-dual`（`["ui","service"]` / `ui lazy + service eager`）、`tool-abi2`（ABI 不匹配）。
 - `tests/test_tool_abi.cpp`（三平台）：注册表替换/降级、裸 `LoadLibrary` 契约断言、**同 DLL 双上下文分别 create/destroy 且 handle 不串**、`contexts` 过滤；`scripts/check-tool-abi.sh`（`g++ -Werror -fsyntax-only`）。
 - `docs/toolbox-plugin-sdk.md`：如何声明 `contexts` / `load.mode`、三种形态怎么选、peer channel、内存所有权、位数矩阵、服务侧禁止事项。
 
-**验收**：三平台 ctest 全绿、core 门禁 PASSED；`ui-only` 样例在服务进程不被 `LoadLibraryW`（用加载计数断言）、`service-only` 在前台不占用；双上下文样例在两个进程各拿到独立 handle；ABI=2 的假 DLL 被拒且不崩；`AIRUI_TOOL_DLL` 环境变量覆盖路径生效。**此版不改任何现有 UI / 服务行为。**
+**验收**：三平台 ctest 全绿、core 门禁 PASSED；`ui-only` 样例在服务进程不被实例化（读取清单需要 `LoadLibraryW`，但注册表零条目、零 `create`，用加载计数与分配计数断言）、`service-only` 在前台不占用；双上下文样例在两个进程各拿到独立 handle；ABI=2 的假 DLL 被拒且不崩；`AIRUI_TOOL_DLL` 环境变量覆盖路径生效。**此版不改任何现有 UI / 服务行为。**
 
 ### v1.0 — 工具箱 MVP
 
@@ -387,10 +386,10 @@ manifest 由 `airui_tool_manifest()` 返回，示例（**前台页面 + 后台�
 
 ## 7. 构建与 CI 改动清单
 
-- `CMakeLists.txt`：新增 `airui-tool-sdk` INTERFACE、`tool-hello` / `tool-beacon` / `tool-dual` SHARED target，`OUTPUT_NAME` / `ARCHIVE_OUTPUT_NAME` 防撞库，产物与 exe 同目录；`src/plugins/*.cpp` 的 `GLOB_RECURSE` 停止并入 `COMMON_SOURCES`；`airecordd` 链 `CollectorPluginHost` 但不链任何 airui UI 库。
+- `CMakeLists.txt`：新增 `airui-tool-sdk` INTERFACE、`tool-hello` / `tool-beacon` / `tool-abi2` / `tool-dual` SHARED target，`OUTPUT_NAME` 防撞库，产物与 exe 同目录；`airecordd` 链接 `airui-toolbox-win32`（装载器只依赖标准库与系统 DLL API）。
 - `src/pluginapi/` 加入 `include_directories`；**不要放进 `src/airui/core/`**。
 - 新增 `check-tool-abi` 门禁 target（三平台），`test_tool_abi` 加入 ctest；`core-unix` 作业加一步语法门禁。
-- CI 产物：在现有 5 个 artifact 之外，按位数出 `tool-sample-windows-x86` / `-x64`；另加一个「服务进程加载断言」测试，验证 `ui-only` 插件没被 `LoadLibraryW`。
+- CI 产物：在现有 5 个 artifact 之外，按位数出 `tool-sample-windows-x86` / `-x64`；另加一个「服务进程加载断言」测试，验证 `ui-only` 插件在服务宿主里不被实例化（清单读取允许 `LoadLibraryW`，但不 `create`、不进注册表）。
 - 本地开发固定 `env -u https_proxy -u http_proxy -u all_proxy -u no_proxy` + `cmake --build build --config Release -- -m:2`；不要重新 configure 既有 `build/`（VS2017 Win32 缓存）。
 
 ---
@@ -428,7 +427,7 @@ manifest 由 `airui_tool_manifest()` 返回，示例（**前台页面 + 后台�
 - 插件 DLL 只 include `airui_tool_abi.h`，**不 include `App.h` / `windows.h` / 任何 airui C++ 头**。
 - 边界上只有 POD 与 `const char*`；**谁分配谁释放**；`create/destroy/on_event` 全部带 `AiruiContext`。
 - **前台/后台与加载时机只由 manifest 的 `contexts[]` / `load.mode` 决定**，宿主不得硬编码插件分类；覆盖加载策略必须写日志并显示实际值。
-- 两个宿主各自过滤：声明不含自己上下文的插件**不调用 `LoadLibraryW`**。
+- 两个宿主各自过滤：声明不含自己上下文的插件**不 `create`、不进注册表**；PE 位数与 ABI 预检不通过时**不 `LoadLibraryW`**。
 - 加载必过「位数 → ABI → 符号 → manifest/contexts → 按上下文 caps → create」六道校验，任一失败只禁用该上下文且有可读原因。
 - 双实例不共享内存、不自己开管道；跨上下文一律走 `notify_peer()`；配置由服务侧持有。
 - `service` 上下文代码路径零 UI 依赖、零模态弹窗；`background` 加载的 `create()` 不碰 UI 线程资源。

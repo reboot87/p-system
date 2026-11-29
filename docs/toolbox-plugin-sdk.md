@@ -1,6 +1,6 @@
 # 工具箱插件 SDK（工具插件作者文档）
 
-> 状态：**v0.9 契约层已落地**（ABI / 清单 / 注册表 / 装载器 / 样例 / 契约测试）
+> 状态：**v0.9 已完成**（ABI / 清单 / 注册表 / 装载器 / 后台宿主 / 样例 / 契约测试）
 > 日期：2026-11-29　对应规划：`docs/toolbox-plugin-plan.md`
 > 适用 ABI：`AIRUI_TOOL_ABI = 1`（`src/pluginapi/airui_tool_abi.h`）
 
@@ -18,6 +18,9 @@
   （`load.mode`）。宿主只做过滤，不替插件决定。
 - 字符串一律 UTF-8 `const char*`；内存一律走宿主 `alloc` / `free`。
 - 一份 DLL 可以被前台和后台**各加载一次**，是两个互不干扰的实例。
+- 宿主从 `<exe 目录>\plugins`（或环境变量 `AIRUI_TOOL_DLL`）发现插件，
+  扫描该目录与一层子目录；不声明 `service` 的插件在服务进程**不会被
+  `create`、也不进入注册表**（清单在 DLL 里，读取时需要 `LoadLibraryW`）。
 
 最小可用插件（完整可编译示例见 `samples/tool-hello/tool_hello.cpp`）：
 
@@ -125,8 +128,9 @@ airui_tool_on_event(void* instance, AiruiContext context, const AiruiToolEvent* 
 - 每个元素是 `ui` 或 `service`，各代表「要被哪个进程加载」。
 - 同一份 DLL 被两个进程加载时，是**两个独立实例**：各自 `create` / `destroy`，
   各自的 handle 不共享、不串用。
-- 宿主扫描目录时按自己所在上下文过滤：声明里没有它的插件**根本不会
-  `LoadLibraryW`**（`ui-only` 插件在服务进程零开销跳过）。
+- 宿主扫描目录时按自己所在上下文过滤：声明里没有它的插件**不会 `create`、
+  不进入注册表**（`ui-only` 插件在服务进程不产生实例；清单读取仍会短暂
+  `LoadLibraryW`，物理卸载不在 v1.x 承诺内）。
 
 ### 3.3 `load.mode`：加载时机
 
@@ -236,7 +240,7 @@ typedef struct AiruiToolEvent {
 | | `ui`（`airecord.exe`） | `service`（`airecordd.exe`） |
 |---|---|---|
 | 运行会话 | 交互桌面 | Session 0，无 UI |
-| 可用能力 | 日志 / 分配 / IPC / Toast / 定时器 / 配置 / 重绘 / 刷新 / peer | 日志 / 分配 / DB / 刷新 / peer |
+| 可用能力 | 日志 / 分配 / IPC / Toast / 定时器 / 配置 / 重绘 / 刷新 / peer | **v0.9 实际只声明日志 / 分配**（DB / 刷新 / peer 待接线；声明了即判不可用） |
 | 默认加载 | `lazy` | `eager`（强制） |
 | 硬约束 | UI 线程回调 `SHOW` 时才碰界面 | **不得**建窗口、弹窗、依赖消息循环或 UI 库 |
 
@@ -267,12 +271,29 @@ typedef struct AiruiToolEvent {
 
 ```cmake
 add_library(tool-mine SHARED tool_mine.cpp)
-target_include_directories(tool-mine PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_compile_definitions(tool-mine PRIVATE AIRUI_TOOL_BUILD=1)
+target_link_libraries(tool-mine PRIVATE airui-tool-sdk)   # include + AIRUI_TOOL_BUILD=1
 set_target_properties(tool-mine PROPERTIES
     OUTPUT_NAME "tool-mine"
     RUNTIME_OUTPUT_DIRECTORY <宿主 exe 所在目录>)
 ```
+
+`airui-tool-sdk` 是仓库提供的 INTERFACE target：它只导出 `src/` 的 include
+路径（为了 `pluginapi/airui_tool_abi.h`）与 `AIRUI_TOOL_BUILD=1`，不链接任何
+AirUI 库。仓库外项目可以照抄上面三行，或手工加 include + 宏。
+
+### 9.1 宿主如何发现插件
+
+两个宿主用同一套规则，默认目录是 exe 同级的 `plugins\`：
+
+| 优先级 | 来源 | 语义 |
+|---|---|---|
+| 1 | 宿主显式设置（服务端为内部 API） | 目录或单个 DLL 文件 |
+| 2 | 环境变量 `AIRUI_TOOL_DLL` | 目录或单个 DLL 文件；相对路径按 exe 目录解析 |
+| 3 | `<exe 目录>\plugins` | 目录不存在时**零日志零装载**，宿主行为与没装插件一致 |
+
+扫描范围是目标目录本身的 `*.dll` 加**一层**子目录里的 `*.dll`；更深层不再
+递归（依赖 DLL 应放插件自己的子目录，由插件自行保证加载路径）。文件名不
+参与语义判断，一切以 DLL 里的 manifest 为准。
 
 仓库里的样例：
 
@@ -281,9 +302,10 @@ set_target_properties(tool-mine PROPERTIES
 | `tool-hello` | `["ui"]` / `lazy` | 前台小工具；`test_tool_abi` 的主用例 |
 | `tool-beacon` | `["service"]` / `eager` | 后台常驻；验证 eager 即 create、UI 上下文被拒 |
 | `tool-abi2` | `abi() = 2` | 故意不匹配，验证宿主拒绝且不崩 |
+| `tool-dual` | `ui` lazy + `service` eager | 同一 DLL 两个独立实例；双上下文样例 |
 
-三个 target 由**同一份源码** `samples/tool-hello/tool_hello.cpp` 通过
-`AIRUI_TOOL_SAMPLE=1/2/3` 生成，避免样例之间漂移。
+四个 target 由**同一份源码** `samples/tool-hello/tool_hello.cpp` 通过
+`AIRUI_TOOL_SAMPLE=1/2/3/4` 生成，避免样例之间漂移。
 
 ---
 
@@ -292,7 +314,11 @@ set_target_properties(tool-mine PROPERTIES
 - `test_tool_registry`（平台无关）：清单解析、`contexts` / `load.mode` 规则、
   注册表复合键与 `LastError`。Linux / macOS / Windows 都跑同一份。
 - `test_tool_abi`（Windows）：真 DLL、真 `LoadLibraryW`、真 PE 预检；
-  覆盖上下文过滤、ABI 不符、位数不符、缺能力、lazy 延迟实例化、软卸载。
+  覆盖上下文过滤、ABI 不符、位数不符、缺能力、lazy 延迟实例化、软卸载，
+  以及 `tool-dual` 的双实例不串用。
+- `test_collector_host`（Windows）：后台宿主的目录扫描（含一层子目录）、
+  `AIRUI_TOOL_DLL` 目录/单文件覆盖、显式路径优先级、默认目录缺失零日志、
+  eager 启动即 create、`Stop()` 释放实例。
 - `scripts/check-tool-abi.sh`（无 SDK）：ABI 头只依赖 `<stddef.h>` /
   `<stdint.h>`，C99 与 C++17 都能编译，宿主侧 toolbox 源文件平台无关。
   该脚本在 CI 的 `airui-core` 作业里执行。
