@@ -13,6 +13,13 @@
 #include "airui/SkiaSurface.h"
 
 #if defined(_WIN32)
+// The native device-context type used by the warm-pool surface path below
+// lives here, not in the plugin ABI header. Included after the AirUI headers
+// so the Win32 function-like macros cannot rewrite their declarations.
+#include <windows.h>
+#endif
+
+#if defined(_WIN32)
 #define AIRUI_PLUGIN_EXPORT extern "C" __declspec(dllexport)
 #else
 #define AIRUI_PLUGIN_EXPORT extern "C" __attribute__((visibility("default")))
