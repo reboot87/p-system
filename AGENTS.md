@@ -564,6 +564,25 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   **文档修正**：上下文过滤发生在 `LoadLibraryW` 之后（manifest 在 DLL 里），
   真实语义是「不 create、不进注册表」，只有 PE / ABI 预检失败才不加载 DLL。
   本批 ctest 从 33 增到 **34**；core-clean 仍 57 文件、公共头仍 45/228。
+- 批次 20（2026-11-30，跟进二十三）：修自绘 TextBox 四角黑底。
+  根因：`PaintSelf` 只填圆角内像素；TextBox 类背景为 null、
+  `WM_ERASEBKGND` 返回 1，而父窗口带 `WS_CLIPCHILDREN` 会把子窗口整块
+  从父绘制里排除——圆角外四个角的像素既没人画，又保留新建 DC 的内容。
+  修法：`TextBox::SyncWindowRgn()` 用 `CreateRoundRectRgn(0,0,w+1,h+1,
+  r*2,r*2)` 给控件设窗口形状（区域右/下边界排他，用 `w/h` 会裁掉整条
+  右/下边框），四角归还父窗口；尺寸/半径变化才重设（`m_rgnW/H/R`），
+  并在 `WM_SIZE` 与 `PaintSelf` 入口同步；形状变化后标脏父窗口对应矩形。
+  另在 `PaintSelf` 先用边框色 `FillRect(frame, edge)` 铺满窗口形状再
+  `FillRound`，消掉区域比描边圆弧大 1px 留下的内侧残点。
+  `test_app_smoke` 增加 region 回归：启动 `--no-activate --no-service`
+  （`--hidden` 不切页/不布局），投 `WM_KEYDOWN VK_F3` 切到 ClipsPage，
+  断言 TextBox 的窗口形状为复杂区域、对角不在形状内、上/下/右在形状内；
+  `CMakeLists.txt` 给该测试补 `gdi32`。**实测**：x64 全量 `BUILD=0`、
+  `ctest` 34/34（含 `test_app_smoke`）；x86 `airecord` +
+  `airui_textbox_lab` 退出 0；`check-core-clean` PASSED（57/0）、
+  `check-public-headers-clean` PASSED（45 受检 / 0 豁免 / 228 文件）。
+  负向自检：把 `SyncWindowRgn` 改成直接 return，`test_app_smoke` 立刻
+  报 `TextBox region not rounded ... kind=0`，还原后通过。
 - 平台层剥离（§ 5）**公开头阶段已全部完成**：批次 1~6 落地——`types.h` 的
   static_assert + 平台中立别名（含 `vkey::*` / `mb::*` / `dt::*`）、4 个头
   清零签名（Responsive/ThemeJson/DrawCall/Accessibility/Fonts）、15 个 Win32

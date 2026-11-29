@@ -815,3 +815,11 @@
   - **测试**：新增 `test_collector_host`（Windows，36 条断言）覆盖默认目录扫描、子目录、`AIRUI_TOOL_DLL` 目录/单文件、显式路径优先、默认目录缺失零日志、eager 即 create、`Stop()` 销毁；`test_tool_abi` 从 67 条增至 80 条断言。
   - **文档修正**：原 SDK / 规划写的「未声明上下文的插件根本不 `LoadLibraryW`」不准确——manifest 在 DLL 里，上下文过滤必然发生在 `LoadLibraryW` 之后；真实语义是「不 `create`、不进注册表」，PE 位数与 ABI 预检失败才不 `LoadLibraryW`。文档已按实测改正。
   - **实测**：x64 全量 Release `BUILD=0`、`ctest` **34/34**（新增 `test_collector_host`）；x86 `airecordd`、`test_tool_abi`、`test_collector_host` 编译通过且两个测试 PASS；`check-core-clean` `.ps1` PASSED（57 文件 / 0 引用）；公共头门禁 `.ps1` PASSED（45 受检 / 0 豁免 / 228 文件 / 0 平台引用）；`bash scripts/check-tool-abi.sh` PASSED。
+
+- **2026-11-30（跟进二十三）：修自绘 TextBox 四个角黑底**
+  - **现象**：用户报告自绘文本框四角有黑底。实测 `airui_textbox_lab` 七个 `AirUITextBox` 的四角像素均为 `000000`，边框与内部正常。
+  - **根因**：`TextBox::PaintSelf` 只 `FillRound` 圆角内区域；控件类背景为 `nullptr`、`WM_ERASEBKGND` 返回 1，而父窗口带 `WS_CLIPCHILDREN`，父窗口绘制时又把整个子窗口矩形排除。圆角外的四角既没人绘制，又保留新建 DC 的原始内容，于是呈黑底。
+  - **修法**（`src/airui/platform/win32/Widgets.cpp` / `airui/Widgets.h`）：新增 `TextBox::SyncWindowRgn()`，用 `CreateRoundRectRgn(0, 0, w+1, h+1, r*2, r*2)` 把窗口形状设成与描边外缘一致的圆角外框，四角像素归还父窗口。区域右/下边界是排他的，用 `w/h` 会把右/下边框整条裁掉，故用 `w+1/h+1`。尺寸或半径变化才重设（`m_rgnW/m_rgnH/m_rgnR` 缓存），触发点为 `WM_SIZE` 与 `PaintSelf` 入口；形状变化后 `InvalidateRect(parent, childRectInParent, FALSE)` 让父窗口补画四角。`PaintSelf` 另先用边框色 `FillRect(frame, edge)` 铺满整个窗口形状再 `FillRound`，消掉区域比描边圆弧大 1px 留下的内侧残点（DC 已按窗口形状裁剪，肉眼不可见）。
+  - **回归测试**（`tests/test_app_smoke.cpp`）：新增 `TextBoxRgnProbe` / `InspectTextBox` / `TextBoxRegionIsRounded`，断言已布局 `AirUITextBox` 的窗口形状非空、两个对角不在形状内、上/下/右在形状内。启动参数从 `--hidden ...` 改为 `--no-activate --no-service`（`--hidden` 不显示窗口、加速键被 `IsWindowVisible` 挡住），启动后投 `WM_KEYDOWN VK_F3` 切到 ClipsPage，等布局完成再探测。`CMakeLists.txt` 为该测试补 `gdi32`。
+  - **负向自检**：把 `SyncWindowRgn()` 入口改成直接 `return`，`test_app_smoke` 立刻失败并打印 `TextBox region not rounded: 320x36 kind=0 ...`；还原后 PASSED，证明这条断言能抓住回归。
+  - **实测**：x64 全量 Release `BUILD=0`、`ctest` **34/34**（含 `test_app_smoke`）；`airui_textbox_lab` 七个 TextBox 的子窗口 DC 四边均为 `D9D9D9`、内部 `FFFFFF`，`GetWindowRgn` 均为复杂区域且四角不命中，整窗黑色像素 0；x86 `airecord` + `airui_textbox_lab` 编译退出 0；`check-core-clean` PASSED（57 文件 / 0 引用）；`check-public-headers-clean` PASSED（45 受检 / 0 豁免 / 228 文件 / 0 平台引用）。
