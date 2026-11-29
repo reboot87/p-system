@@ -342,7 +342,7 @@ class ClipsPage : public air::ui::Page {
 
 ## 10. 开放问题（评审时需定）
 
-- [ ] Linux 窗口壳：winit（更少代码，Wayland/X11 免费）还是自研 X11/Wayland 壳（更少依赖）？
+- [ ] Linux 窗口壳：winit（更少代码，Wayland/X11 免费）还是自研 X11/Wayland 壳（更少依赖）？与平台无关的那一层已经落地：core 的 `WindowLoop` / `IFrameSource`（`IWindow` 事件 + 开帧顺序）已有三平台测试与 Windows 真窗口冒烟，见 ROADMAP 跟进二十；选型只需决定原生窗口实现。
 - [x] Skia 引入方式（2026-11-07 定案）：vcpkg `skia` 首选 + `AIRUI_SKIA_ROOT` 预编译备选，不采用子模块源码编译；默认不进入构建图。完整决策与操作手册见 `docs/skia-backend.md`。
 - [ ] macOS 是否纳入本计划，还是先交付 Linux？
 - [ ] 图标方案：内置 SVG 渲染（推荐）还是 Fork 出 `AirIcons` 自带字体？

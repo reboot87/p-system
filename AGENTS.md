@@ -90,12 +90,12 @@
 | 门禁 | 命令 | 通过判据 |
 |---|---|---|
 | core 零平台引用 | `powershell -File scripts/check-core-clean.ps1` | `PASSED (<n> core files, 0 platform references)` |
-| 公共头零平台引用 | `powershell -File scripts/check-public-headers-clean.ps1`（或 `bash scripts/check-public-headers-clean.sh`） | `PASSED (44 public headers checked, 0 exempt, ... 0 platform references)` |
+| 公共头零平台引用 | `powershell -File scripts/check-public-headers-clean.ps1`（或 `bash scripts/check-public-headers-clean.sh`） | `PASSED (45 public headers checked, 0 exempt, ... 0 platform references)` |
 | Skia Windows 分支语法（mock） | `cmake --build build --config Release --target airui_skia_mock_syntax` | 退出 0（MSVC + `AIRUI_SKIA_MOCK` 编译 3 个后端源文件） |
 | Skia Windows 分支语法（真 Win32 路径） | `cmake --build build --config Release --target airui_skia_winport_syntax` | 退出 0（MSVC + `AIRUI_SKIA_MOCK` + `AIRUI_SKIA_MOCK_WINPORT`，只 mock Skia API，编译 3 个后端源文件含 `SkiaPlugin.cpp`） |
 | 公共头自包含 | `cmake --build build --target check-public-headers` | 无 `Self-containment check FAILED` |
 | 全量构建 | `cmake --build build --config Release` | 退出 0，无 `error`/`LNK` |
-| 全部测试 | `ctest --test-dir build -C Release` | `100% tests passed`（当前 29/29） |
+| 全部测试 | `ctest --test-dir build -C Release` | `100% tests passed`（当前 31/31） |
 | x86 一致性 | `cmake --build build-x86 --config Release --target airecord airui_textbox_lab` | 退出 0 |
 
 - CI **阻塞合并**的门禁只有三个 job：`full build (windows / VS2022 Win32)`、
@@ -172,10 +172,10 @@ src/airui/platform/win32/internal/ ← 私有实现（可出现 Win32 全部类�
   `Win32Window.h`）保留真实私有声明，不对外。它们不被任何公开头 include，
   因此不属于门禁检查范围。
 
-### 5.3 现状基线（2026-11-27 传递闭包零平台 token，0 豁免）
-**公开头及其 include 闭包已全部零平台痕迹，门禁 0 豁免**（44 个受检头：
-core 26 + `win32/airui` 13 + `skia/airui` 5）。`scripts/public-headers-exempt.txt`
-只剩注释，无豁免行。闭包覆盖 225 个文件、0 个平台 token。
+### 5.3 现状基线（2026-11-29 传递闭包零平台 token，0 豁免）
+**公开头及其 include 闭包已全部零平台痕迹，门禁 0 豁免**（45 个受检头：
+core 27 + `win32/airui` 13 + `skia/airui` 5）。`scripts/public-headers-exempt.txt`
+只剩注释，无豁免行。闭包覆盖 228 个文件、0 个平台 token。
 
 **留在公开面（`win32/airui/`）的头**（自身与闭包都零平台 token）：
 `AirUi.h`（总入口）、`Canvas.h`、`Controls.h`、`DrawCall.h`、`Fonts.h`、
@@ -304,7 +304,7 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
 - `scripts/check-public-headers-clean.sh` / `.ps1` **已存在并接入 CI**，
   且**已从「只查文件自身」升级为「递归查 include 闭包」**：
   - 入口：`core/include/airui/*.h` + `platform/win32/airui/*.h` +
-    `platform/skia/airui/*.h`（44 个）；
+    `platform/skia/airui/*.h`（45 个）；
   - 解析 `#include "..."`（**不展开 `<...>`**，系统头不算平台污染），
     用「当前头所在目录 / `core/include` / `platform/win32` / `platform/skia`」
     四个候选解析路径，队列 + 集合去重遍历闭包；
@@ -312,7 +312,7 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   - 失败输出 `FAIL <入口头> -> <被污染文件>:<行号>: <命中片段>`，
     最后一行汇总 `FAILED (n platform references across m files in public
     include closures)`；
-  - 通过输出 `PASSED (44 public headers checked, 0 exempt, N files in
+  - 通过输出 `PASSED (45 public headers checked, 0 exempt, N files in
     closures, 0 platform references)`；
   - **0 入口不等于通过**：`checked == 0` 直接 FAILED（防止入口路径写错时
     门禁假绿）。`.sh` 版还修掉了 `set -e` 下 `[ ... ] && continue` 让脚本
@@ -363,7 +363,7 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   CI 报 `C2061 HDC` 的地方，而上面两个文件都不覆盖它。自检：删掉它的
   `<windows.h>` → 该目标报 `C2061 HDC`，恢复后通过。
 - **豁免表** `scripts/public-headers-exempt.txt` **已清零**（只剩注释行）；
-  当前 44 个公开头全部受检、0 违规、0 豁免。豁免语义：入口整条闭包跳过
+  当前 45 个公开头全部受检、0 违规、0 豁免。豁免语义：入口整条闭包跳过
   检查——只加一行 basename 就等于放行一整条链，所以豁免是欠账不是常态，
   必须同步登记到 ADR / 工作日志并尽快清零。
   `platform/win32/internal/` 下的私有头不检查（不算公开面）。
@@ -428,11 +428,11 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   （平台层剥离前的基线）、`v0.9.0`、`v0.8`、`phase0-baseline`。
 - 已交付第 1/2/3 项：TextBox 撤销/重做、maxLength/password 透出、
   高 DPI 动态适配 + 列表多选 + 分页（详见 `docs/ROADMAP.md` 跟进六~九）。
-- 门禁状态：core-clean PASSED（55 文件 / 0 引用）、公共头纯净门禁 PASSED
-  （**44 受检 / 0 豁免 / 闭包 225 文件 / 0 平台引用**，`.sh` 与 `.ps1` 两版
+- 门禁状态：core-clean PASSED（57 文件 / 0 引用）、公共头纯净门禁 PASSED
+  （**45 受检 / 0 豁免 / 闭包 228 文件 / 0 平台引用**，`.sh` 与 `.ps1` 两版
   一致）、公共头自包含 PASSED、两个 Skia 语法目标（`airui_skia_mock_syntax`
   与 `airui_skia_winport_syntax`）PASSED（x64 与 x86 都编过）、全量构建
-  0 错误、ctest **29/29**。
+  0 错误、ctest **31/31**。
 - 批次 7（2026-11-27）：禁词表补齐 Windows 标量类型 / 结构 / 宏命名空间；
   门禁入口加入 `platform/skia/airui`（5 个头），并加“0 入口即失败”保护；
   `SkiaSurface.h` 的原生 surface 参数由具体句柄类型改为 `void*`；
@@ -522,6 +522,17 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   墨量差 1px 级），整帧 4.0% / SSIM 0.9251。**给 `IPainter` 加文本布局时照
   `DrawText` 语义走，不要自己发明折行规则；`maxLines` 从来不是 Win32 侧的
   硬限制。**
+- 批次 17（2026-11-29，跟进二十）：`IWindow` 增加 `OnPaint` 事件，core 新增
+  平台无关的 `WindowLoop` / `IFrameSource`（第 4 项窗口宿主原型的可移植部分）。
+  `WindowLoop` 泵 `IWindow`，把 `Invalidate()` 与后端 `OnPaint` 合并成一个
+  脏位，每次泵最多开一帧（`BeginFrame` → 绘制回调 → `EndFrame`）；空客户区
+  或 `BeginFrame` 返回空都跳过，且不调 `EndFrame`。`Win32Window` 实现
+  `OnPaint`，宿主转发 `WM_PAINT` 时自动通知（`NotifyPaint`）。
+  `test_window_loop` 用脚本化窗口 + `PaintRecorder` 帧源在三个平台断言契约；
+  `test_window_loop_win32` 用真 `HWND`、真 `WM_PAINT`、`GdiPainter` + DIB
+  跑通开帧/绘制/呈现并断言像素与 resize。**新增 `IWindow` 事件必须默认
+  no-op**；公开头注释同样受门禁文本匹配（`WindowLoop.h` 里就不能写平台
+  token），别把“只是注释”当豁免。
 - 平台层剥离（§ 5）**公开头阶段已全部完成**：批次 1~6 落地——`types.h` 的
   static_assert + 平台中立别名（含 `vkey::*` / `mb::*` / `dt::*`）、4 个头
   清零签名（Responsive/ThemeJson/DrawCall/Accessibility/Fonts）、15 个 Win32

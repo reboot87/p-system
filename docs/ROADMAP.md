@@ -783,3 +783,11 @@
   - **修法**（commit `a718ac3`）：`TextBlock` 按词折行（空格只留在同一行内、超长单词回退到按字符断）、忽略 `maxLines`（Win32 侧本来就交给 `DrawText` 按矩形折行裁剪）、只折到可见行、按矩形 `clipRect`。探针核对三行切分与 `DrawText` 完全一致：`The quick brown fox jumps over` / `the lazy dog. Second line wraps` / `here, third one is clipped.`。
   - **实测**：CI run `46249846324`（`a718ac3`）6/6 全绿；用该 run 插件复测：整帧 **4.0% / SSIM 0.9251**（修复前 4.8% / SSIM 0.8796），`text block` **20.5%**（ink 26.2%/26.2%，luma 1.9，cov 827.4/757.9），逐行墨量与 GDI 相差 1px 级，第三行已同位置画出并被裁剪；`text body` 8.6%、`dashed border` 4.2%（虚线相位差，墨量同为 2.8%）都不属字体问题。
   - **门禁**：x64 全量 `BUILD=0`、`ctest` **29/29**；`airui_skia_mock_syntax` / `airui_skia_winport_syntax` 在 x64 与 x86 都退出 0；core-clean 与公共头门禁 `.ps1`+`.sh` 均 PASSED（55 文件 / 44 受检 / 0 豁免 / 225 文件 / 0 平台引用）；两个门禁自检也复跑通过（`types.h` 注入 `// probe: HWND` → 37 条链式 FAIL，还原 PASSED；删 `SkiaPlugin.cpp` 的 `<windows.h>` → `C2061 HDC`）。
+
+- **2026-11-29（跟进二十）：Skia `IWindow` 原型第一步——可移植窗口宿主 + 真窗口冒烟**
+  - **范围**：本机没有 Skia SDK，也没有 Linux/Wayland，纯 Skia 系统窗口无法在本地跑。因此先做窗口壳里与平台无关的那一层：`IWindow` 的绘制事件 + core 的 `WindowLoop` / `IFrameSource`；Windows 侧用真 `HWND` 冒烟。以后 Linux 壳只需实现 `IFrameSource` 与原生窗口，事件分发、泵、开帧顺序不用再抄一遍。
+  - **core**：`hal.h` 的 `IWindow` 增加 `OnPaint(std::function<void()>)`（默认 no-op，不破坏现有后端）；新增 `WindowLoop.h` / `.cpp`：`Invalidate()` 与后端 `OnPaint` 合并成一个脏位，每次泵最多开一帧（`BeginFrame` → 绘制回调 → `EndFrame`），空客户区或 `BeginFrame` 返回空都跳过且不调 `EndFrame`，析构时清掉 `OnPaint` 处理器以免悬挂捕获。
+  - **Win32 桥**：`Win32Window` 实现 `OnPaint`，并在 `PumpEvent` 转发 `WM_PAINT` 时调 `NotifyPaint()`；`BeginPaint` / `EndPaint` 仍由宿主负责（冒烟里由 `WndProc` 做）。
+  - **验证**：`test_window_loop`（平台无关）用脚本化 `IWindow` + `PaintRecorder` 帧源断言：请求→恰一帧、同一泵内多次通知合并、后端主动通知也出帧、空客户区跳过、`BeginFrame` 失败跳过且可恢复、resize 后重读 `ClientSize`、无回调仍呈现空帧、`RunOne` 收到退出即返回 false、析构清处理器。`test_window_loop_win32` 用离屏真窗口（`WM_PAINT` 由 `UpdateWindow` 同步投递）+ `GdiPainter` 在 32bpp DIB 上绘制并 `BitBlt` 呈现，断言真实 `WM_PAINT` 到达、GDI 像素落地、resize 后客户区尺寸更新。
+  - **实测**：x64 全量 `BUILD=0`、ctest **31/31**（新增 2 个）；x86 `airecord` 与两个新测试编译并运行通过；`airui_skia_mock_syntax` / `airui_skia_winport_syntax` 在 x64 与 x86 都退出 0；core-clean PASSED（57 文件 / 0 引用）；公共头门禁 `.ps1`+`.sh` PASSED（45 受检 / 0 豁免 / 228 文件 / 0 平台引用），`check-public-headers` 自包含 PASSED。
+  - **边界**：这还不是 Skia 窗口壳——没有 X11/Wayland/Cocoa 后端，也没有把生产 `PaintFrame` 接到 `WindowLoop`（Windows 生产路径仍是 `Shell` 自己的循环，含局部重绘/冻结逻辑）。下一步是用 `SkiaFrame` 实现一个 `IFrameSource`，并在 Linux 壳里替换原生窗口实现。
