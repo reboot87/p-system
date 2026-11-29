@@ -1296,6 +1296,12 @@ void SkiaPainter::TextBlock(const Rect& r, const wchar_t* s, size_t len,
                             FontRole role, Color c, int maxLines)
 {
     if (!m->canvas || !s || len == 0 || r.Empty()) return;
+    // maxLines is a hint for hosts, not a hard limit: the Win32 side hands
+    // the block to DrawText, which wraps and clips by the rect and ignores
+    // the count entirely (see PaintFrame::TextBlock). Enforcing the count
+    // here made a two-line-limited block show two lines under Skia and
+    // three (the last one clipped) under GDI.
+    (void)maxLines;
     const std::wstring w(s, len);
     const std::string utf8 = skia::WideToUtf8(w);
     SkFont& primary = m->Font(role);
@@ -1303,32 +1309,82 @@ void SkiaPainter::TextBlock(const Rect& r, const wchar_t* s, size_t len,
     // GDI breaks lines at tmHeight, not at Skia's typographic line box.
     const float lineH = static_cast<float>(rm.cell);
     const float avail = static_cast<float>(r.Width());
-    const int limit = maxLines > 0 ? maxLines : 1;
+    // Only a line whose top is above the bottom edge can contribute pixels
+    // (the rest is clipped away), so wrapping stops there.
+    const int visible = lineH > 0.f
+        ? static_cast<int>(std::ceil(static_cast<float>(r.Height()) / lineH))
+        : 1;
 
+    auto measure8 = [&](const std::string& t) {
+        return primary.measureText(t.data(), t.size(), SkTextEncoding::kUTF8);
+    };
+
+    // GDI's DT_WORDBREAK: break between words, never draw the space at a
+    // line end, and split an over-long word by character. A plain
+    // per-character wrap put different words on the same line whenever the
+    // boundary fell inside a word.
     std::vector<std::string> lines;
-    std::string cur;
+    std::string line;
+    std::string pending;   // spaces seen since the previous word
     size_t i = 0;
-    while (i < utf8.size() && static_cast<int>(lines.size()) < limit) {
+    while (i < utf8.size() && static_cast<int>(lines.size()) < visible) {
         if (utf8[i] == '\n') {
-            lines.push_back(cur);
-            cur.clear();
+            lines.push_back(line);
+            line.clear();
+            pending.clear();
             ++i;
             continue;
         }
-        const size_t n = Utf8Unit(utf8, i);
-        const std::string next = cur + utf8.substr(i, n);
-        if (!cur.empty() &&
-            primary.measureText(next.data(), next.size(), SkTextEncoding::kUTF8) > avail) {
-            lines.push_back(cur);
-            cur = utf8.substr(i, n);
-        } else {
-            cur = next;
+        if (utf8[i] == '\r') {   // CRLF text keeps a single line break
+            ++i;
+            continue;
         }
-        i += n;
-    }
-    if (!cur.empty() && static_cast<int>(lines.size()) < limit)
-        lines.push_back(cur);
+        if (utf8[i] == ' ') {
+            pending += utf8[i];
+            ++i;
+            continue;
+        }
+        size_t j = i;
+        while (j < utf8.size() && utf8[j] != ' ' && utf8[j] != '\n')
+            j += Utf8Unit(utf8, j);
+        const std::string word = utf8.substr(i, j - i);
+        i = j;
+        // A space at a line end is not drawn, so the pending gap is only
+        // used when the word stays on the current line.
+        const std::string gap = pending;
+        pending.clear();
 
+        const std::string joined = line.empty() ? word : line + gap + word;
+        if (measure8(joined) <= avail) {
+            line = joined;
+            continue;
+        }
+        if (!line.empty()) {
+            // Trailing spaces do not count towards the drawn line.
+            lines.push_back(line);
+            line.clear();
+            if (static_cast<int>(lines.size()) >= visible) break;
+        }
+        size_t k = 0;
+        while (k < word.size()) {
+            const size_t n = Utf8Unit(word, k);
+            const std::string cand = line + word.substr(k, n);
+            if (!line.empty() && measure8(cand) > avail) {
+                lines.push_back(line);
+                line.clear();
+                if (static_cast<int>(lines.size()) >= visible) break;
+            }
+            line += word.substr(k, n);
+            k += n;
+        }
+    }
+    if (!line.empty() && static_cast<int>(lines.size()) < visible)
+        lines.push_back(line);
+
+    // DrawText clips to the rect; without this an over-hanging glyph or a
+    // partially visible last line bled past the block.
+    m->canvas->save();
+    m->canvas->clipRect(ToSk(r));
     float y = static_cast<float>(r.top) + rm.ascent;
     for (const std::string& ln : lines) {
         if (y - rm.ascent > static_cast<float>(r.bottom)) break;
@@ -1336,6 +1392,7 @@ void SkiaPainter::TextBlock(const Rect& r, const wchar_t* s, size_t len,
             m->DrawRuns(role, ln, static_cast<float>(r.left), y, c);
         y += lineH;
     }
+    m->canvas->restore();
 }
 
 int SkiaPainter::MeasureText(const wchar_t* s, size_t len, FontRole role)
