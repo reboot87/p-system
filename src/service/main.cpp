@@ -38,6 +38,7 @@
 #include "../core/MachineConfig.h"
 #include "../core/Database.h"
 #include "../agent/AgentHost.h"
+#include "../toolbox/CollectorPluginHost.h"
 
 using namespace arecord;
 
@@ -72,6 +73,7 @@ static Database      g_svcDb;
 static std::wstring   g_svcDbPathInternal;
 static PipeServer     g_svcServer;
 static std::atomic<bool> g_stopping{ false };   // 服务停止中：不再拉起会话 UI
+static arecord::toolbox::CollectorPluginHost g_toolHost;   // 后台工具插件宿主
 
 // 会话守护共享状态（PING 心跳写入 / WatchThread 巡检，受 g_cs 保护）。
 // 定义在此早于 HandleSvcIpc，使其 PING 分支可直接记录心跳。
@@ -81,6 +83,20 @@ static std::map<DWORD, ULONGLONG>   g_sessionSeen;   // sessionId → 最近心�
 static const wchar_t* SvcDbPath()
 {
     return g_svcDbPathInternal.c_str();
+}
+
+// CollectorPluginHost 的日志回调是 UTF-8 std::string，服务日志统一走
+// diag::Log(wchar_t*)。转换只在这一处发生，插件侧不需要知道平台编码。
+static void ToolHostLog(const std::string& utf8)
+{
+    if (utf8.empty()) return;
+    const int need = MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(),
+                                         static_cast<int>(utf8.size()), nullptr, 0);
+    if (need <= 0) return;
+    std::wstring wide(static_cast<size_t>(need), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), static_cast<int>(utf8.size()),
+                        &wide[0], need);
+    diag::Log(L"[tool] %ls", wide.c_str());
 }
 
 // ============================================================
@@ -601,6 +617,12 @@ static void WINAPI ServiceMain(DWORD, LPWSTR*)
     g_svcServer.Start(&HandleSvcIpc, &OnClientDisconnect);
     diag::Log(L"[svc] pipe server on %ls", ipc::PipeName());
 
+    // 工具箱插件（v0.9）：只扫 service 上下文，默认目录 <exe>\plugins。
+    // 目录不存在时 Start() 零日志零装载，服务行为与未引入插件前一致。
+    g_toolHost.SetExeDir(ExeDir());
+    g_toolHost.SetLog(&ToolHostLog);
+    g_toolHost.Start();
+
     // 启动会话守护线程：兜底补拉新会话 / 慢心跳超时重启（详见 WatchThread）。
     // 实时重启由 OnClientDisconnect 断开回调驱动（取代 2s 心跳轮询）。
     HANDLE watch = CreateThread(nullptr, 0, &WatchThread, nullptr, 0, nullptr);
@@ -623,6 +645,7 @@ static void WINAPI ServiceMain(DWORD, LPWSTR*)
         CloseHandle(watch);
     }
     g_svcServer.Stop();                // 停止管道服务
+    g_toolHost.Stop();                 // 逆序 destroy 插件实例（软卸载）
     g_svcDbPathInternal.clear();
     g_clientPath.clear();
     DeleteCriticalSection(&g_cs);

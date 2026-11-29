@@ -1,10 +1,11 @@
 // ============================================================
 // AirUI - tool_hello.cpp
-// 工具插件样例：一份源码，三个声明（CMake 通过 AIRUI_TOOL_SAMPLE 选择）。
+// 工具插件样例：一份源码，四个声明（CMake 通过 AIRUI_TOOL_SAMPLE 选择）。
 //
-//   1 = tool-hello    contexts ["ui"]       lazy     （前台小工具）
-//   2 = tool-beacon   contexts ["service"]  eager    （后台常驻）
-//   3 = tool-abi2     同 1，但 abi() = 2             （宿主必须拒绝）
+//   1 = tool-hello    contexts ["ui"]              lazy     （前台小工具）
+//   2 = tool-beacon   contexts ["service"]         eager    （后台常驻）
+//   3 = tool-abi2     同 1，但 abi() = 2                     （宿主必须拒绝）
+//   4 = tool-dual     ui lazy + service eager               （双上下文样例）
 //
 // 样例只依赖 pluginapi/airui_tool_abi.h：没有 windows.h、没有 airui C++
 // 头、没有 STL 跨边界。它把每次 create / 事件 / destroy 都经宿主 log()
@@ -27,6 +28,13 @@
 #  define SAMPLE_ABI      2
 #  define SAMPLE_CONTEXT  AIRUI_CTX_UI
 #  define SAMPLE_CONTEXTS "{\"name\":\"ui\",\"requires\":[\"log\"],\"load\":{\"mode\":\"lazy\"}}"
+#elif AIRUI_TOOL_SAMPLE == 4
+#  define SAMPLE_ID       "tool.dual"
+#  define SAMPLE_NAME     "Dual Context Tool"
+#  define SAMPLE_ABI      1
+#  define SAMPLE_CONTEXT  (AIRUI_CTX_UI | AIRUI_CTX_SERVICE)
+#  define SAMPLE_CONTEXTS "{\"name\":\"ui\",\"requires\":[\"log\"],\"load\":{\"mode\":\"lazy\"}}," \
+                          "{\"name\":\"service\",\"requires\":[\"log\",\"alloc\"],\"load\":{\"mode\":\"eager\",\"persistent\":true}}"
 #else
 #  define SAMPLE_ID       "tool.hello"
 #  define SAMPLE_NAME     "Hello Tool"
@@ -83,7 +91,7 @@ airui_tool_create(const AiruiHostApi* host, AiruiContext context)
 {
     // 契约：宿主表必须完整到我们认识的版本；内存一律走宿主分配器。
     if (!host || host->abi != AIRUI_TOOL_ABI) return nullptr;
-    if (context != SAMPLE_CONTEXT) return nullptr;   // 未声明的上下文
+    if ((SAMPLE_CONTEXT & context) == 0) return nullptr;   // 未声明的上下文
     if (!host->alloc || !host->free) return nullptr;
 
     void* memory = host->alloc(host->ctx, sizeof(Instance));

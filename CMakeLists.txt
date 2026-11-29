@@ -278,6 +278,10 @@ target_link_libraries(airecordd
     PRIVATE app-common sqlite3 airui-win32
     user32 gdi32 shell32 comctl32 shlwapi advapi32 ole32
 )
+# The tool plugin loader (toolbox) is Windows-only and defined further down.
+if(WIN32)
+    target_link_libraries(airecordd PRIVATE airui-toolbox-win32)
+endif()
 set_target_properties(airecordd PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
     RUNTIME_OUTPUT_DIRECTORY_DEBUG ${CMAKE_BINARY_DIR}/Debug
@@ -610,6 +614,12 @@ add_library(airui-toolbox STATIC
 )
 target_include_directories(airui-toolbox PUBLIC ${CMAKE_SOURCE_DIR}/src)
 
+# 插件作者的最小依赖：只看得到 src/（pluginapi/），以及导出所需的
+# AIRUI_TOOL_BUILD。样例与仓库外插件都可以直接链接这个 INTERFACE target。
+add_library(airui-tool-sdk INTERFACE)
+target_include_directories(airui-tool-sdk INTERFACE ${CMAKE_SOURCE_DIR}/src)
+target_compile_definitions(airui-tool-sdk INTERFACE AIRUI_TOOL_BUILD=1)
+
 add_executable(test_tool_registry tests/test_tool_registry.cpp)
 target_link_libraries(test_tool_registry PRIVATE airui-toolbox)
 set_target_properties(test_tool_registry PROPERTIES
@@ -630,25 +640,31 @@ if(NOT WIN32)
 endif()
 
 if(WIN32)
-    add_library(airui-toolbox-win32 STATIC src/toolbox/ToolLoader.cpp)
+    add_library(airui-toolbox-win32 STATIC
+        src/toolbox/ToolLoader.cpp
+        src/toolbox/CollectorPluginHost.cpp
+    )
     target_link_libraries(airui-toolbox-win32 PUBLIC airui-toolbox)
 
-    # Three declarations of one sample source: ui/lazy, service/eager and
-    # an abi()=2 build the host must reject. They are in ALL so every
-    # Windows build compiles the plugin side of the ABI too. The sample
-    # only sees src/ (for pluginapi/), never the host's airui headers.
+    # Four declarations of one sample source: ui/lazy, service/eager,
+    # an abi()=2 build the host must reject, and a dual-context plugin
+    # (ui lazy + service eager) that becomes two independent instances.
+    # They are in ALL so every Windows build compiles the plugin side of
+    # the ABI too. The sample only sees src/ (for pluginapi/), never the
+    # host's airui headers.
     set(AIRUI_TOOL_SAMPLE_SRC samples/tool-hello/tool_hello.cpp)
-    foreach(_tool_sample tool-hello tool-beacon tool-abi2)
+    foreach(_tool_sample tool-hello tool-beacon tool-abi2 tool-dual)
         add_library(${_tool_sample} SHARED ${AIRUI_TOOL_SAMPLE_SRC})
-        target_include_directories(${_tool_sample} PRIVATE ${CMAKE_SOURCE_DIR}/src)
+        target_link_libraries(${_tool_sample} PRIVATE airui-tool-sdk)
         set_target_properties(${_tool_sample} PROPERTIES
             OUTPUT_NAME "${_tool_sample}"
             RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
             RUNTIME_OUTPUT_DIRECTORY_DEBUG ${CMAKE_BINARY_DIR}/Debug)
     endforeach()
-    target_compile_definitions(tool-hello  PRIVATE AIRUI_TOOL_BUILD=1 AIRUI_TOOL_SAMPLE=1)
-    target_compile_definitions(tool-beacon PRIVATE AIRUI_TOOL_BUILD=1 AIRUI_TOOL_SAMPLE=2)
-    target_compile_definitions(tool-abi2   PRIVATE AIRUI_TOOL_BUILD=1 AIRUI_TOOL_SAMPLE=3)
+    target_compile_definitions(tool-hello  PRIVATE AIRUI_TOOL_SAMPLE=1)
+    target_compile_definitions(tool-beacon PRIVATE AIRUI_TOOL_SAMPLE=2)
+    target_compile_definitions(tool-abi2   PRIVATE AIRUI_TOOL_SAMPLE=3)
+    target_compile_definitions(tool-dual   PRIVATE AIRUI_TOOL_SAMPLE=4)
 
     # Contract test: real DLLs, real LoadLibraryW, real PE precheck.
     add_executable(test_tool_abi tests/test_tool_abi.cpp)
@@ -658,7 +674,17 @@ if(WIN32)
         RUNTIME_OUTPUT_DIRECTORY_DEBUG ${CMAKE_BINARY_DIR}/Debug
     )
     airui_console_target(test_tool_abi)
-    add_dependencies(test_tool_abi tool-hello tool-beacon tool-abi2)
+    add_dependencies(test_tool_abi tool-hello tool-beacon tool-abi2 tool-dual)
+
+    # Service-side host: directory scan + context filtering + Stop().
+    add_executable(test_collector_host tests/test_collector_host.cpp)
+    target_link_libraries(test_collector_host PRIVATE airui-toolbox-win32 airui-toolbox)
+    set_target_properties(test_collector_host PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG ${CMAKE_BINARY_DIR}/Debug
+    )
+    airui_console_target(test_collector_host)
+    add_dependencies(test_collector_host tool-hello tool-beacon tool-abi2 tool-dual)
 endif()
 
 # Declarative layout model + measure/layout engine (core only)
@@ -1127,7 +1153,7 @@ endif()
 # process-level half (the exe really starts and its window answers) is
 # covered by test_app_smoke, which launches its own instance.
 enable_testing()
-foreach(_t test_core_layout test_window_loop test_window_loop_win32 test_tool_registry test_tool_abi test_declarative_layout test_declarative_json test_declarative_interact test_declarative_render test_declarative_gallery test_controls_core test_hot_state test_shell_hal test_paint_recorder test_paint_backend test_paint_runtime test_paint_frame test_paint_compare test_app_smoke test_skia_types test_skia_backend test_skia_plugin test_data_controls test_overlay_core test_framework_extra test_advanced_controls test_enterprise_controls test_studio_controls test_control_classes test_theme_manager test_draw_calls test_locale test_accessibility test_component_gallery test_ipc_pipe)
+foreach(_t test_core_layout test_window_loop test_window_loop_win32 test_tool_registry test_tool_abi test_collector_host test_declarative_layout test_declarative_json test_declarative_interact test_declarative_render test_declarative_gallery test_controls_core test_hot_state test_shell_hal test_paint_recorder test_paint_backend test_paint_runtime test_paint_frame test_paint_compare test_app_smoke test_skia_types test_skia_backend test_skia_plugin test_data_controls test_overlay_core test_framework_extra test_advanced_controls test_enterprise_controls test_studio_controls test_control_classes test_theme_manager test_draw_calls test_locale test_accessibility test_component_gallery test_ipc_pipe)
     # Several of these targets are platform-conditional (WIN32-only or
     # AIRUI_WITH_SKIA / Skia-plugin builds), so they legitimately do not exist
     # on every platform. Register the ones that ARE present; do not FATAL on a

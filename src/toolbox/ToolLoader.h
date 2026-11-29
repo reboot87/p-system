@@ -58,6 +58,9 @@ public:
     int Dispatch(const std::string& id, AiruiContext context, const AiruiToolEvent& event);
 
     bool   IsInstantiated(const std::string& id, AiruiContext context) const;
+    // 插件私有实例指针（无实例/未加载返回 nullptr）。只为白盒测试与宿主
+    // 诊断暴露；生命周期仍由加载器独占，调用方不得保存或释放。
+    void*  Instance(const std::string& id, AiruiContext context) const;
     std::size_t LoadedCount() const { return m_modules.size(); }
 
     // 逆序 destroy 所有实例，但不 FreeLibrary（软卸载，v1.x 契约）。

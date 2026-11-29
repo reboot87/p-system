@@ -4,6 +4,7 @@
 // Drives the real sample DLLs that CMake builds next to this exe:
 //   tool-hello.dll   ui / lazy      tool.beacon  service / eager
 //   tool-abi2.dll    abi() = 2      (must be rejected)
+//   tool-dual.dll    ui lazy + service eager (two independent instances)
 //
 // 覆盖计划书 §5 v0.9 的验收项：
 //   * 裸 LoadLibrary + 5 个导出符号 + 跨模块 create/event/destroy
@@ -106,6 +107,15 @@ bool HasLine(const Recorder& rec, const char* needle)
         if (line.find(needle) != std::string::npos) return true;
     }
     return false;
+}
+
+int CountLines(const Recorder& rec, const char* needle)
+{
+    int count = 0;
+    for (const std::string& line : rec.lines) {
+        if (line.find(needle) != std::string::npos) ++count;
+    }
+    return count;
 }
 
 AiruiToolEvent Event(uint32_t type, const char* key = nullptr,
@@ -286,7 +296,10 @@ int main()
         Check(!loader.Load(Plugin(L"tool-abi2.dll"), AIRUI_CTX_UI, error),
               "abi() = 2 plugin is rejected");
         Check(Contains(error, "ABI"), "reason mentions ABI");
-        Check(!registry.Available("tool.abi2", AIRUI_CTX_UI), "abi2 entry is unavailable");
+        Check(!registry.Available("tool-abi2", AIRUI_CTX_UI),
+              "abi2 entry is unavailable (recorded under the file stem)");
+        Check(Contains(registry.LastError("tool-abi2", AIRUI_CTX_UI), "ABI"),
+              "abi2 rejection reason mentions ABI");
         Check(loader.LoadedCount() == 0, "abi2 contributed no module");
     }
 
@@ -383,6 +396,47 @@ int main()
               "second scan of the same path succeeds");
         Check(registry.Count() == 1, "second scan does not duplicate the registry entry");
         Check(loader.LoadedCount() == 1, "second scan does not duplicate the module");
+    }
+
+    // ---- 10. 双上下文：同一 DLL 两个实例互不串用 ----
+    {
+        ToolRegistry registry;
+        Recorder rec;
+        ToolLoader loader(registry);
+        loader.SetHost(MakeHost(&rec));
+
+        std::string error;
+        Check(loader.Load(Plugin(L"tool-dual.dll"), AIRUI_CTX_UI, error),
+              "dual plugin loads in the ui context");
+        Check(loader.Load(Plugin(L"tool-dual.dll"), AIRUI_CTX_SERVICE, error),
+              "dual plugin loads in the service context");
+        Check(registry.Available("tool.dual", AIRUI_CTX_UI), "ui entry is available");
+        Check(registry.Available("tool.dual", AIRUI_CTX_SERVICE),
+              "service entry is available");
+        Check(!loader.IsInstantiated("tool.dual", AIRUI_CTX_UI), "ui stays lazy");
+        Check(loader.IsInstantiated("tool.dual", AIRUI_CTX_SERVICE),
+              "service is eager");
+
+        std::string uiError;
+        Check(loader.Instantiate("tool.dual", AIRUI_CTX_UI, uiError),
+              "ui instance instantiates on demand");
+        void* ui  = loader.Instance("tool.dual", AIRUI_CTX_UI);
+        void* svc = loader.Instance("tool.dual", AIRUI_CTX_SERVICE);
+        Check(ui != nullptr && svc != nullptr && ui != svc,
+              "two contexts get distinct instances");
+
+        loader.Dispatch("tool.dual", AIRUI_CTX_UI, Event(AIRUI_TOOL_EVT_SHOW));
+        loader.Dispatch("tool.dual", AIRUI_CTX_SERVICE, Event(AIRUI_TOOL_EVT_SHOW));
+
+        loader.DestroyAll();
+        Check(rec.frees == 2, "DestroyAll releases both instances");
+        Check(loader.Instance("tool.dual", AIRUI_CTX_UI) == nullptr &&
+              loader.Instance("tool.dual", AIRUI_CTX_SERVICE) == nullptr,
+              "both handles are cleared");
+        Check(CountLines(rec, "tool.dual create") == 2,
+              "each context logged its own create");
+        Check(CountLines(rec, "tool.dual destroy") == 2,
+              "each context logged its own destroy");
     }
 
     if (g_failures == 0) {

@@ -424,6 +424,12 @@ bool ToolLoader::IsInstantiated(const std::string& id, AiruiContext context) con
     return loaded && loaded->instance != nullptr;
 }
 
+void* ToolLoader::Instance(const std::string& id, AiruiContext context) const
+{
+    const LoadedModule* loaded = Find(id, context);
+    return loaded ? loaded->instance : nullptr;
+}
+
 void ToolLoader::DestroyAll()
 {
     // 逆序销毁，与 PluginManager::DetachAll 的依赖假设一致。
