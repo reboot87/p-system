@@ -862,7 +862,8 @@ if(WIN32)
     # then terminate it. No IPC assertions, no service, no UAC.
     add_executable(test_app_smoke tests/test_app_smoke.cpp)
     target_include_directories(test_app_smoke PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    target_link_libraries(test_app_smoke PRIVATE user32)
+    # user32:窗口/枚举；gdi32:GetWindowRgn 的 region 查询（圆角形状回归）。
+    target_link_libraries(test_app_smoke PRIVATE user32 gdi32)
     set_target_properties(test_app_smoke PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
         RUNTIME_OUTPUT_DIRECTORY_DEBUG ${CMAKE_BINARY_DIR}/Debug

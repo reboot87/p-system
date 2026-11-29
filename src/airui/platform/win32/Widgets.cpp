@@ -481,6 +481,11 @@ MessageResult TextBoxProc(WindowHandle hwndH, MessageId msg, MessageWParam wPara
             InvalidateRect(HwndOfWidget(hwnd), nullptr, FALSE);
         }
         return 0;
+    case WM_SIZE:
+        // 尺寸变了先同步圆角窗口形状（紧接着的 WM_PAINT 才不会被裁错），
+        // 也保证首帧前四角就已经归还父窗口。
+        if (self) self->SyncWindowRgn();
+        return 0;
     case WM_PAINT: {
         PAINTSTRUCT ps;
         HDC dc = BeginPaint(hwnd, &ps);
@@ -1113,11 +1118,50 @@ bool TextBox::DefaultKey(VirtualKey vk, bool ctrl, bool shift)
     }
 }
 
+// 把窗口形状同步成绘制用的圆角外框（见声明处注释）。
+void TextBox::SyncWindowRgn()
+{
+    HWND hwnd = HwndOfWidget(m_hwnd);
+    if (!hwnd) return;
+
+    RECT cr{};
+    GetClientRect(hwnd, &cr);
+    const int w = (int)(cr.right - cr.left);
+    const int h = (int)(cr.bottom - cr.top);
+    const int r = Mx().radiusMd;
+    if (w == m_rgnW && h == m_rgnH && r == m_rgnR) return;
+    m_rgnW = w; m_rgnH = h; m_rgnR = r;
+    if (w <= 0 || h <= 0) return;
+
+    // PaintSelf 只填圆角内的像素，圆角外的四个角原来没有任何人画：
+    // 类背景为 null、WM_ERASEBKGND 返回 1，父窗口带 WS_CLIPCHILDREN 又被
+    // 子窗口矩形整块排除，于是角上留着新建 DC 的原始内容（黑底）。
+    // 把窗口形状设成与描边外缘一致的圆角外框后，这些像素归还父窗口
+    // （页面/卡片已画好底）。形状用 w+1/h+1：GDI 的区域右/下边界是排他
+    // 的，用 w/h 会把描边最外一圈裁掉（右/下边框整条消失）。
+    HRGN rgn = CreateRoundRectRgn(0, 0, w + 1, h + 1, r * 2, r * 2);
+    if (!rgn) return;
+    if (!SetWindowRgn(hwnd, rgn, FALSE)) {
+        DeleteObject(rgn);   // 设置失败时区域所有权仍归调用方
+        return;
+    }
+
+    // 形状变化后父窗口需要重画被让出的角：WS_CLIPCHILDREN 只把子窗口
+    // 形状挖空，不会自动把新暴露区域标脏。坐标换成父客户区。
+    if (HWND parent = GetParent(hwnd)) {
+        RECT wr{};
+        GetWindowRect(hwnd, &wr);
+        MapWindowPoints(HWND_DESKTOP, parent, (LPPOINT)&wr, 2);
+        InvalidateRect(parent, &wr, FALSE);
+    }
+}
+
 // 单行与多行共用 m_cum（逐字 GDI 实测前缀宽度表）做光标/选区/文本几何，
 // 三者和绘制同源；单行不折行、超出时横向滚动（caret 跟进出界自动偏移）。
 void TextBox::PaintSelf(DeviceContextHandle dc)
 {
     if (!m_shell || !dc) return;
+    SyncWindowRgn();     // DPI/尺寸变化后圆角半径可能变，重设形状后再画
     SyncTextLayout();
 
     RECT cr{};
@@ -1142,9 +1186,13 @@ void TextBox::PaintSelf(DeviceContextHandle dc)
     if (textRc.Empty()) return;
     const std::wstring& shown = ShownText();   // password → 掩码；绘制只认它
     const bool haveCum = ((int)m_cum.size() == (int)shown.size() + 1);
+    const Color edge = m_edit.hasFocus ? pal.primary : pal.border;
+    // 先用边框色铺满整个窗口形状（DC 已按窗口形状裁剪）：窗口形状比
+    // FillRound 的圆角区域外扩了 1px，描边没覆盖到的圆弧内侧像素如果
+    // 留空就还是黑底。铺在描边色上肉眼看不出，却把残角彻底消掉。
+    g->FillRect(frame, edge);
     g->FillRound(frame, mx.radiusMd, pal.surface);
-    g->StrokeRound(frame, mx.radiusMd,
-                   m_edit.hasFocus ? pal.primary : pal.border, 1);
+    g->StrokeRound(frame, mx.radiusMd, edge, 1);
     g->PushClip(textRc);
 
     if (!m_desc.multiline) {

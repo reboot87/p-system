@@ -146,6 +146,11 @@ public:
     bool CanUndo()  const { return !m_undoStack.empty(); }
     bool CanRedo()  const { return !m_redoStack.empty(); }
 
+    // 把窗口形状同步成绘制用的圆角外框：圆角外的四个角像素不属于本窗口，
+    // 由父窗口（页面/卡片背景）补画。不同步时这些像素保持 DC 原始内容，
+    // 新建子窗口上表现为四角黑底。窗口尺寸、圆角半径不变时不重复设置。
+    void SyncWindowRgn();
+
 protected:
     friend class Page;
     friend MessageResult TextBoxProc(WindowHandle, MessageId, MessageWParam, MessageLParam, SubclassId, SubclassRef);
@@ -181,6 +186,8 @@ protected:
     bool m_caretOn    = true;       // caret blink phase (the native system caret is managed here)
     bool m_dragging   = false;      // 左键按住拖动选区中
     int  m_dragAnchor = -1;         // 拖选起点（全局文本下标）
+    // 上一次设置窗口形状时的客户区尺寸与半径（-1 = 尚未设置）
+    int  m_rgnW = -1, m_rgnH = -1, m_rgnR = -1;
     FontHandle m_font = nullptr;
 };
 
