@@ -92,7 +92,7 @@
 | core 零平台引用 | `powershell -File scripts/check-core-clean.ps1` | `PASSED (<n> core files, 0 platform references)` |
 | 公共头零平台引用 | `powershell -File scripts/check-public-headers-clean.ps1`（或 `bash scripts/check-public-headers-clean.sh`） | `PASSED (44 public headers checked, 0 exempt, ... 0 platform references)` |
 | Skia Windows 分支语法（mock） | `cmake --build build --config Release --target airui_skia_mock_syntax` | 退出 0（MSVC + `AIRUI_SKIA_MOCK` 编译 3 个后端源文件） |
-| Skia Windows 分支语法（真 Win32 路径） | `cmake --build build --config Release --target airui_skia_winport_syntax` | 退出 0（MSVC + `AIRUI_SKIA_MOCK` + `AIRUI_SKIA_MOCK_WINPORT`，只 mock Skia API） |
+| Skia Windows 分支语法（真 Win32 路径） | `cmake --build build --config Release --target airui_skia_winport_syntax` | 退出 0（MSVC + `AIRUI_SKIA_MOCK` + `AIRUI_SKIA_MOCK_WINPORT`，只 mock Skia API，编译 3 个后端源文件含 `SkiaPlugin.cpp`） |
 | 公共头自包含 | `cmake --build build --target check-public-headers` | 无 `Self-containment check FAILED` |
 | 全量构建 | `cmake --build build --config Release` | 退出 0，无 `error`/`LNK` |
 | 全部测试 | `ctest --test-dir build -C Release` | `100% tests passed`（当前 29/29） |
@@ -348,9 +348,9 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   不进入 `_WIN32` 分支、真实 Skia job 又是可选且非阻塞，Windows 专有
   类型错误会两边都漏（本批次实际漏过一次 `HDC` 未定义）。该对象库属于
   默认 ALL，两个 Windows CI job 的 `cmake --build` 都会编译它。
-- **真 Win32 路径语法门禁（2026-11-27，批次 9）**：上述 mock 门禁仍会
-  **跳过**所有 `_WIN32 && !AIRUI_SKIA_MOCK` 块（GDI 字体校准、注册表
-  ClearType、`HDC` 呈现）。新增 `airui_skia_winport_syntax` 对象库，用
+- **真 Win32 路径语法门禁（2026-11-27，批次 9；2026-11-28 扩到插件）**：上述
+  mock 门禁仍会**跳过**所有 `_WIN32 && !AIRUI_SKIA_MOCK` 块（GDI 字体校准、
+  注册表 ClearType、`HDC` 呈现）。新增 `airui_skia_winport_syntax` 对象库，用
   `AIRUI_SKIA_MOCK` + `AIRUI_SKIA_MOCK_WINPORT` 只 mock Skia API、保留真
   `<windows.h>`，重编 `SkiaPainter.cpp` / `SkiaSurface.cpp`。它是模块级
   （`AIRUI_SKIA_MOCK_WINPORT` 隐含 `AIRUI_SKIA_MOCK`），且 `<windows.h>`
@@ -358,6 +358,10 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   等替身）。自检：删掉 `SkiaSurface.cpp` 的 `<windows.h>` → 该目标报
   `C2065 DWORD/HKEY_CURRENT_USER`；删掉 `SkiaPainter.cpp` 的 → 报
   `C2065 HDC`；恢复后 x64/x86 都通过。同为默认 ALL。
+  批次 15 又把 `SkiaPlugin.cpp` 加入该对象库（`src` 加入 include 目录以解析
+  `pluginapi/...`）：它的 `_WIN32` 块用 `HDC` 走 warm-pool，正是真实 Skia
+  CI 报 `C2061 HDC` 的地方，而上面两个文件都不覆盖它。自检：删掉它的
+  `<windows.h>` → 该目标报 `C2061 HDC`，恢复后通过。
 - **豁免表** `scripts/public-headers-exempt.txt` **已清零**（只剩注释行）；
   当前 44 个公开头全部受检、0 违规、0 豁免。豁免语义：入口整条闭包跳过
   检查——只加一行 basename 就等于放行一整条链，所以豁免是欠账不是常态，
@@ -501,6 +505,14 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   照此办理，不要直接把公开头里的 `*Proc` 交给系统。** 另外：`HeapValidate`
   对 LFH 块不做校验，别拿它当"没损坏"的证据；用 x86 cdb 栈 + `uf`（看结尾
   是 `ret` 还是 `ret 18h`）判断调用约定问题。
+- 批次 15（2026-11-28，跟进十八）：修跟进十七 CI 的两处失败。
+  ① `check-public-headers-clean.sh` 的 `local -A` 在 macOS bash 3.2 上是硬
+  错误（`invalid option`，退出 2），改成索引数组 + 线性查重；判定语义与去重
+  键（`canonical` 绝对路径）都没变，**不要**再引入关联数组 / bash 4 语法。
+  ② `SkiaPlugin.cpp` 的 `_WIN32` 分支用 `HDC` 却没有平台头，真实 Skia job
+  报 `C2061`；补 `<windows.h>`（放在 AirUI 头之后，避免函数式宏改写声明），
+  并把该 TU 加进 `airui_skia_winport_syntax`（目标补 `${CMAKE_SOURCE_DIR}/src`
+  解析 `pluginapi/...`）。删掉 include 时该门禁必须报 `C2061 HDC`。
 - 平台层剥离（§ 5）**公开头阶段已全部完成**：批次 1~6 落地——`types.h` 的
   static_assert + 平台中立别名（含 `vkey::*` / `mb::*` / `dt::*`）、4 个头
   清零签名（Responsive/ThemeJson/DrawCall/Accessibility/Fonts）、15 个 Win32

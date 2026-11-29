@@ -444,8 +444,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-public-headers
 bash scripts/check-core-linux-smoke.sh
 bash scripts/check-skia-syntax.sh
 
-# Windows 全量（ALL 里含 airui_skia_mock_syntax：
-# MSVC + AIRUI_SKIA_MOCK 语法检查 Skia 后端的 _WIN32 分支）
+# Windows 全量（ALL 里含 airui_skia_mock_syntax 与
+# airui_skia_winport_syntax：前者 MSVC + AIRUI_SKIA_MOCK 语法检查 Skia 后端的
+# _WIN32 分支，后者保留真 <windows.h>、只 mock Skia API）
 cmake --build build-cmake --config Release
 ctest --test-dir build-cmake -C Release --output-on-failure      # 默认 29/29
 

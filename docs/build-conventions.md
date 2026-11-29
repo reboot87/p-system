@@ -55,7 +55,9 @@ Windows 安装包由 **NSIS**（Modern UI 2、管理员权限）生成。它是�
   `scripts/check-public-headers-clean.{sh,ps1}`（递归检查公开头 include 闭包）、
   `scripts/check-core-linux-smoke.sh`、`scripts/check-skia-syntax.sh`；
   Windows 全量构建还会编 `airui_skia_mock_syntax`（MSVC + `AIRUI_SKIA_MOCK`
-  语法检查 Skia 后端的 `_WIN32` 分支）。详见 `docs/remediation-plan.md` §6。
+  语法检查 Skia 后端的 `_WIN32` 分支）与 `airui_skia_winport_syntax`（同上，
+  但保留真 `<windows.h>`、只 mock Skia API，覆盖 `SkiaPainter` / `SkiaSurface` /
+  `SkiaPlugin` 的 Windows-only 路径）。详见 `docs/remediation-plan.md` §6。
 
 ## 环境坑
 
