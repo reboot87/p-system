@@ -775,3 +775,11 @@
   - **门禁补强**：把 `SkiaPlugin.cpp` 加进 `airui_skia_winport_syntax`（该目标补 `${CMAKE_SOURCE_DIR}/src` 以解析 `"pluginapi/airui_plugin_abi.h"`）。自检做了双向验证：删掉新加的 `<windows.h>` → 该目标报 `C2061 HDC`（与 CI 同一条错误）；恢复后 x64 与 x86 都编译通过。
   - **门禁自检（脚本）**：往 `core/include/airui/types.h` 末尾注入 `// probe: HWND` → `.sh` 门禁输出 37 条 `FAIL <入口> -> src/airui/core/include/airui/types.h: 302:// probe: HWND`（含 `AirUi.h` 等传递入口）并以 `FAILED (37 platform references across 225 files in public include closures)` 退出 1；还原后 `PASSED (44 public headers checked, 0 exempt, 225 files in closures, 0 platform references)`。
   - **实测**：x64 全量 Release `BUILD=0`、`ctest` **29/29**；`airui_skia_winport_syntax` 与 `airui_skia_mock_syntax` 在 x64 与 x86 都退出 0；`check-core-clean` `.ps1` / `.sh` PASSED（55 文件 / 0 引用）；`check-public-headers-clean` `.ps1` / `.sh` PASSED（44 受检 / 0 豁免 / 225 文件 / 0 平台引用）。
+
+- **2026-11-29（跟进十九）：复验 Skia 字体族对齐，并修掉 `TextBlock` 折行语义**
+  - **起因**：第 3 项「Skia 字体族对齐」代码早已落地，但文档仍按未做描述，也没有用 CI 插件做过一次真机数字复核。
+  - **复验方法**：取 CI run `46245078538` 产出的 x64 插件（rev 4）部署到 `build\Release`，跑 `test_paint_compare`（320×280）：正文墨量 GDI/Skia 均为 10.7%，`✓`（U+2713）墨量 0.7%/0.7%、外框同为 10×10——字体族确实已对齐，剩余差异是 ClearType 与 Skia LCD 的亚像素权重。
+  - **暴露的问题**：`text block` 区域仍是 28.7%（ink 26.2%/20.2%，cov 827.4/587.0）。临时 GDI 探针（未提交）打印 `DrawText(DT_WORDBREAK|DT_END_ELLIPSIS)` 的切分：GDI 画三行、末行被矩形裁掉一部分；`SkiaPainter::TextBlock` 却按**字符**折行并强制 `maxLines`，只画两行。
+  - **修法**（commit `a718ac3`）：`TextBlock` 按词折行（空格只留在同一行内、超长单词回退到按字符断）、忽略 `maxLines`（Win32 侧本来就交给 `DrawText` 按矩形折行裁剪）、只折到可见行、按矩形 `clipRect`。探针核对三行切分与 `DrawText` 完全一致：`The quick brown fox jumps over` / `the lazy dog. Second line wraps` / `here, third one is clipped.`。
+  - **实测**：CI run `46249846324`（`a718ac3`）6/6 全绿；用该 run 插件复测：整帧 **4.0% / SSIM 0.9251**（修复前 4.8% / SSIM 0.8796），`text block` **20.5%**（ink 26.2%/26.2%，luma 1.9，cov 827.4/757.9），逐行墨量与 GDI 相差 1px 级，第三行已同位置画出并被裁剪；`text body` 8.6%、`dashed border` 4.2%（虚线相位差，墨量同为 2.8%）都不属字体问题。
+  - **门禁**：x64 全量 `BUILD=0`、`ctest` **29/29**；`airui_skia_mock_syntax` / `airui_skia_winport_syntax` 在 x64 与 x86 都退出 0；core-clean 与公共头门禁 `.ps1`+`.sh` 均 PASSED（55 文件 / 44 受检 / 0 豁免 / 225 文件 / 0 平台引用）；两个门禁自检也复跑通过（`types.h` 注入 `// probe: HWND` → 37 条链式 FAIL，还原 PASSED；删 `SkiaPlugin.cpp` 的 `<windows.h>` → `C2061 HDC`）。

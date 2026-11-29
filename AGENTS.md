@@ -513,6 +513,15 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   报 `C2061`；补 `<windows.h>`（放在 AirUI 头之后，避免函数式宏改写声明），
   并把该 TU 加进 `airui_skia_winport_syntax`（目标补 `${CMAKE_SOURCE_DIR}/src`
   解析 `pluginapi/...`）。删掉 include 时该门禁必须报 `C2061 HDC`。
+- 批次 16（2026-11-29，跟进十九）：Skia `TextBlock` 折行对齐。
+  `SkiaPainter::TextBlock` 原按字符折行并强制 `maxLines`，而 Win32 路径交给
+  `DrawText(DT_WORDBREAK | DT_END_ELLIPSIS)`——按词折行、忽略行数、按矩形裁剪。
+  测试场景因此 GDI 画三行（末行被裁）、Skia 只画两行，`text block` 区域差异
+  28.7%（ink 26.2%/20.2%）。改为按词折行（保留同一行内的空格、超长单词按字符
+  断）、忽略 `maxLines`、按矩形 `clipRect`；复测 20.5%（ink 26.2%/26.2%，逐行
+  墨量差 1px 级），整帧 4.0% / SSIM 0.9251。**给 `IPainter` 加文本布局时照
+  `DrawText` 语义走，不要自己发明折行规则；`maxLines` 从来不是 Win32 侧的
+  硬限制。**
 - 平台层剥离（§ 5）**公开头阶段已全部完成**：批次 1~6 落地——`types.h` 的
   static_assert + 平台中立别名（含 `vkey::*` / `mb::*` / `dt::*`）、4 个头
   清零签名（Responsive/ThemeJson/DrawCall/Accessibility/Fonts）、15 个 Win32
