@@ -1,7 +1,7 @@
 # p-system / AirUI 路线图与未实现清单
 
 > 目的：把当前"已交付"与"未实现"的边界写清楚，避免把阶段路线图误当成遗漏的 bug。
-> 最后更新：2026-11-28。基线：`phase0-baseline`（034bdc2），Phase 0 验收见 `phase0-signoff.md`。
+> 最后更新：2026-11-29。基线：`phase0-baseline`（034bdc2），Phase 0 验收见 `phase0-signoff.md`。
 >
 > **当前版本快照**：`docs/v0.8-baseline.md`（tag `v0.8`，2026-11-09）记录单体态的
 > 完整功能清单、进程模型、架构分层与设计契约；工具箱化后续路线见
@@ -19,7 +19,7 @@
   - Windows：本地推荐 = CMake + Visual Studio 2017（`build.bat`）；CI 与 Skia 路径为 VS2022。
   - Linux：CMake + Unix Makefiles/Ninja，**仅构建 `airui-core`**（`build.sh`）。
   - 绝不使用 MinGW 构建完整项目（g++ 仅用于核心 CI 冒烟）。
-- **测试**：`ctest -C Release` **29/29 通过**（含 `test_shell_hal`、平台无关金样 `test_paint_recorder`、Skia 值映射 `test_skia_types`、进程级冒烟 `test_app_smoke`）；`test_ui` 的 IPC/数据段仍需手工跑。
+- **测试**：`ctest -C Release` **33/33 通过**（含 `test_shell_hal`、平台无关金样 `test_paint_recorder`、Skia 值映射 `test_skia_types`、进程级冒烟 `test_app_smoke`、窗口循环 `test_window_loop`(+Win32)、工具插件 `test_tool_registry` / `test_tool_abi`）；`test_ui` 的 IPC/数据段仍需手工跑。
 
 ---
 
@@ -791,3 +791,15 @@
   - **验证**：`test_window_loop`（平台无关）用脚本化 `IWindow` + `PaintRecorder` 帧源断言：请求→恰一帧、同一泵内多次通知合并、后端主动通知也出帧、空客户区跳过、`BeginFrame` 失败跳过且可恢复、resize 后重读 `ClientSize`、无回调仍呈现空帧、`RunOne` 收到退出即返回 false、析构清处理器。`test_window_loop_win32` 用离屏真窗口（`WM_PAINT` 由 `UpdateWindow` 同步投递）+ `GdiPainter` 在 32bpp DIB 上绘制并 `BitBlt` 呈现，断言真实 `WM_PAINT` 到达、GDI 像素落地、resize 后客户区尺寸更新。
   - **实测**：x64 全量 `BUILD=0`、ctest **31/31**（新增 2 个）；x86 `airecord` 与两个新测试编译并运行通过；`airui_skia_mock_syntax` / `airui_skia_winport_syntax` 在 x64 与 x86 都退出 0；core-clean PASSED（57 文件 / 0 引用）；公共头门禁 `.ps1`+`.sh` PASSED（45 受检 / 0 豁免 / 228 文件 / 0 平台引用），`check-public-headers` 自包含 PASSED。
   - **边界**：这还不是 Skia 窗口壳——没有 X11/Wayland/Cocoa 后端，也没有把生产 `PaintFrame` 接到 `WindowLoop`（Windows 生产路径仍是 `Shell` 自己的循环，含局部重绘/冻结逻辑）。下一步是用 `SkiaFrame` 实现一个 `IFrameSource`，并在 Linux 壳里替换原生窗口实现。
+
+- **2026-11-29（跟进二十一）：工具箱插件化 v0.9 契约层闭环**
+  - **范围**：按 `docs/toolbox-plugin-plan.md` 的 v0.9 地基，先落「放 DLL 就能被宿主识别」的契约层。**不动 App 导航、不动 service 行为**：宿主还没有调用装载器，三个样例 DLL 只被构建与测试驱动，装到 `plugins/` 目录不会改变现有行为。
+  - **工具 ABI v1**（`src/pluginapi/airui_tool_abi.h`）：与绘制后端 ABI（`airui_plugin_abi.h`）是两条独立 ABI，版本号互不影响。`AIRUI_TOOL_ABI 1` 一开始就写死两个正交维度——`AiruiContext { UI, SERVICE }` 与 `AiruiLoadMode { EAGER, LAZY, BACKGROUND }`，另含 10 个 `AIRUI_TOOL_CAP_*`、11 个事件类型、`AiruiHostApi`（log/alloc/free/ipc/toast/config/timer/invalidate/notify_refresh/notify_peer/peer_state，全部带 `size`）、`AiruiToolEvent` POD 与 5 个导出符号名。边界只允许 POD / 整数 / UTF-8 `const char*`，不含任何平台类型。
+  - **清单 + 注册表**（`src/toolbox/ToolManifest.*` / `ToolRegistry.*`，平台无关）：自带极简 JSON 子集解析（未知字段整段跳过、`["ui"]` 简写、`\uXXXX`→UTF-8、拒绝 service+lazy / 重复 context / 未知 `requires` / 尾部垃圾，失败原因带字节偏移）。注册表用 `(id, context)` 复合键、同键替换保位、`Available` / `LastError` / `List(ctx)` / `All` / `Clear`，日志行统一 `[tool] ctx=…`。
+  - **Windows 装载器**（`src/toolbox/ToolLoader.*`）：读 PE `Machine` **在 `LoadLibraryW` 之前**拒绝位数不符；随后解析 5 符号 → `abi()` 严格相等 → 清单校验 → 声明了本上下文 → `requires ⊆ caps` → eager 立即 `create`（失败即加载失败）；lazy 由 `Dispatch` 首次触发。`m_modules` 用 `unique_ptr` 保证交给插件的宿主表指针在扩容时不搬家。`DestroyAll` 逆序 destroy 但**不 `FreeLibrary`**（v1.x 软卸载契约）。`SetLoadHook` 是测试接缝，用来证明前置失败根本没 `LoadLibraryW`。
+  - **样例**（`samples/tool-hello/tool_hello.cpp`）：一份源经 `AIRUI_TOOL_SAMPLE=1/2/3` 生成 `tool-hello`（ui/lazy）、`tool-beacon`（service/eager）、`tool-abi2`（abi=2，必被拒）。清单里刻意带未知 `extra` 键验证兼容；每次 create/event/destroy 都经宿主 `log/alloc/free` 回报，测试据此断言事件真的进了 DLL、实例内存确实走了宿主分配器。
+  - **测试**：`test_tool_registry`（平台无关，84 条断言）覆盖清单规则与注册表语义；`test_tool_abi`（Windows，67 条断言）覆盖裸 ABI、lazy 延迟实例化、上下文过滤、ABI 不符、位数不符（临时写假 PE 并断言 load hook 计数为 0）、缺能力、service eager、文件不存在、同路径重复扫描幂等。x64 与 x86 均 PASS。
+  - **门禁**：新增 `scripts/check-tool-abi.sh`——ABI 头只允许 `<stddef.h>` / `<stdint.h>`，用 C99 与 C++17 编译插件 TU、宿主 TU、`ToolManifest.cpp` / `ToolRegistry.cpp` 与样例。自检：往 ABI 头注入 `#include <windows.h>` → 门禁输出 `FAILED … 182:#include <windows.h>` 并退出 1，还原后 PASSED。CI 的 `airui-core` 作业新增该步骤，并把 `test_tool_registry` 加进构建与运行列表。
+  - **CMake**：`airui-toolbox`（平台无关静态库）+ `airui-toolbox-win32`（装载器）+ 3 个 `SHARED` 样例 + 两个测试；`check-tool-abi` target 只在非 Windows 定义（Windows 上 MSVC 没有 g++/cc，契约改由样例 DLL + `test_tool_abi` 覆盖）。
+  - **实测**：x64 全量 Release `BUILD=0`、`ctest` **33/33**（新增 2 个）；x86 `airecord`、两个新测试与 3 个样例编译通过，两个新测试运行 PASS；`airui_skia_mock_syntax` / `airui_skia_winport_syntax` 退出 0；`check-core-clean` `.ps1`/`.sh` PASSED（57 文件）；公共头门禁 `.ps1`/`.sh` PASSED（45 受检 / 0 豁免 / 228 文件 / 0 平台引用）；`check-public-headers` 自包含 PASSED；`bash scripts/check-tool-abi.sh` PASSED。
+  - **边界**：v0.9 剩余（`CollectorPluginHost` 接入 `airecordd`、`tool-dual` 双上下文样例、`airui-tool-sdk` INTERFACE target、`AIRUI_TOOL_DLL` 覆盖路径）未开始；工具 ABI 头与 toolbox 源码不在 airui 公开头门禁范围（非 `core/`、`win32/airui`、`skia/airui`），改由 `check-tool-abi.sh` 自力约束 include 白名单。

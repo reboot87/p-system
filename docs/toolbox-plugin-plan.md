@@ -1,7 +1,7 @@
 # 工具箱化与 DLL 可插拔插件 — 版本规划
 
-> 状态：**待评审**（TODO(doc): 本规划仍在评审/完善中——本轮只做规划，不改代码）
-> 日期：2026-11-09　基线：`47b33b3`　现有 tag：`phase0-baseline`（建议补打 `v0.8` 作为单体态基线）
+> 状态：**实施中** —— v0.9「契约层」已落地（ABI / 清单 / 注册表 / 装载器 / 样例 / 契约测试，见 §5.0）；后台宿主接入与双上下文样例尚未开始
+> 日期：2026-11-09（实施状态 2026-11-29）　基线：`47b33b3`　现有 tag：`phase0-baseline`（建议补打 `v0.8` 作为单体态基线）
 > 修订：**v2 — 加载上下文与加载时机改由插件自己声明**（前台 / 后台可单独声明，也可两者都要）
 > 关联：`docs/ROADMAP.md`（历史阶段记录）、`docs/skia-backend.md`（DLL 插件范本）、`docs/design-patterns.md`（Command + Registry 约定）
 
@@ -283,6 +283,31 @@ manifest 由 `airui_tool_manifest()` 返回，示例（**前台页面 + 后台�
 | **v1.1** | 真可插拔 | 按上下文分别启用/禁用/重载、前后台状态可见 | 免重编增删工具；peer channel 打通；位数/ABI 错误有可读提示；坏插件只禁用对应上下文 |
 | **v1.2** | 生态完整 | 自定义绘制 + 双上下文采集工具 | 文件/打印监控以前台页面 + 后台常驻接入；关掉主程序仍在记录 |
 | **v2.0** | 稳定化 | 物理卸载 / 隔离 / 可选跨平台 | ABI v1 长期兼容；崩溃隔离；按需评估 Linux/macOS |
+
+### v0.9 实施状态（2026-11-29）
+
+**已落地（契约层闭环，运行时不产生任何行为变化）**
+
+| 交付物 | 位置 | 状态 |
+|---|---|---|
+| 工具插件 ABI v1 | `src/pluginapi/airui_tool_abi.h` | ✅ `AIRUI_TOOL_ABI 1`、`AiruiContext` / `AiruiLoadMode`、10 个 caps、11 个事件、`AiruiHostApi`、`AiruiToolEvent`、5 个导出符号名 |
+| 清单模型 + 解析 | `src/toolbox/ToolManifest.{h,cpp}` | ✅ 平台无关；拒绝 service+lazy、重复 context、未知 `requires`、尾部垃圾；未知字段整段跳过 |
+| 注册表 | `src/toolbox/ToolRegistry.{h,cpp}` | ✅ 平台无关；`(id, context)` 复合键、同键替换保位、`Available` / `LastError` / `List` / `All` / `Clear`、`[tool] ` 日志钩子 |
+| Windows 装载器 | `src/toolbox/ToolLoader.{h,cpp}` | ✅ PE Machine 预检 → `LoadLibraryW` → 5 符号 → ABI 严格相等 → 清单校验 → 上下文过滤 → `requires ⊆ caps` → eager 即 create；lazy 由 `Dispatch` 触发；`DestroyAll` 软卸载 |
+| 样例（一份源三种声明） | `samples/tool-hello/tool_hello.cpp` | ✅ `tool-hello`（ui/lazy）、`tool-beacon`（service/eager）、`tool-abi2`（abi=2，必被拒） |
+| 契约测试 | `tests/test_tool_registry.cpp` / `tests/test_tool_abi.cpp` | ✅ 平台无关 84 条断言；Windows 真 DLL 67 条断言（x64 与 x86 均 PASS） |
+| ABI 门禁 | `scripts/check-tool-abi.sh` | ✅ 头只依赖 `<stddef.h>`/`<stdint.h>`；C99 + C++17 编译插件 / 宿主 / 工具箱源；CI `airui-core` 作业执行 |
+| 作者文档 | `docs/toolbox-plugin-sdk.md` | ✅ 符号、清单、HostApi、事件、内存所有权、双上下文约束、位数矩阵 |
+
+**尚未开始（v0.9 剩余，属于后续批次）**
+
+- `CollectorPluginHost` 接入 `airecordd`（后台只做扫描 / 过滤 / 装载，行为零变化）。
+- `tool-dual`（`["ui","service"]`）样例与「同 DLL 双上下文各拿独立 handle」断言。
+- `airui-tool-sdk` INTERFACE target / CMake 模板。
+- `AIRUI_TOOL_DLL` 环境变量覆盖路径。
+
+> 本批刻意不动 `App` 导航与 service 启动路径：宿主还没有调用 `ToolLoader`，
+> 三个样例 DLL 只是被构建和测试驱动，装到 `plugins/` 目录不会改变任何现有行为。
 
 ### v0.9 — 插件地基（零 UI 变化，但契约一次定死）
 

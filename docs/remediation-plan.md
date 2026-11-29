@@ -411,7 +411,7 @@
 | `docs/cross-platform.md:3` | 「草稿 v0.1（仅设计，未实施）」，但 `:8-13` 补记已完成 Phase 1 | 状态改为「设计稿 + Phase 1 已实施」，日期补记 |
 | `docs/v0.8-baseline.md:10/32/33/34` | 精确行号引用已漂移（如 `App.cpp:443-444` 实为 `:612-613`） | 改为按**符号名**引用；或标注「行号以 tag `v0.8` 为准，不适用于 main」 |
 | `docs/v0.8-baseline.md:201` | 「CI 5 个作业」 | 4 个 job（`core-unix` 的 matrix 产生 2 次运行） |
-| `docs/toolbox-plugin-plan.md:412` | 要求 `check-tool-abi.sh PASSED`，该文件不存在 | 改为「P0-3 交付 `src/pluginapi/` 的 ABI 校验脚本后再启用」，或本批创建该脚本 |
+| `docs/toolbox-plugin-plan.md:412` | 要求 `check-tool-abi.sh PASSED`，该文件不存在 | **已解决（2026-11-29，跟进二十一）**：新增 `scripts/check-tool-abi.sh`（只允许 `<stddef.h>`/`<stdint.h>`，C99 + C++17），并接入 CI 的 `airui-core` 作业 |
 
 ### P3-4 仓库卫生
 
@@ -443,12 +443,13 @@ bash scripts/check-public-headers-clean.sh
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-public-headers-clean.ps1
 bash scripts/check-core-linux-smoke.sh
 bash scripts/check-skia-syntax.sh
+bash scripts/check-tool-abi.sh          # 工具插件 ABI 头 + 平台无关 toolbox（无 SDK）
 
 # Windows 全量（ALL 里含 airui_skia_mock_syntax 与
 # airui_skia_winport_syntax：前者 MSVC + AIRUI_SKIA_MOCK 语法检查 Skia 后端的
 # _WIN32 分支，后者保留真 <windows.h>、只 mock Skia API）
 cmake --build build-cmake --config Release
-ctest --test-dir build-cmake -C Release --output-on-failure      # 默认 29/29
+ctest --test-dir build-cmake -C Release --output-on-failure      # 默认 33/33
 
 # Linux / macOS（P2-2 后应能全量构建）
 cmake -S . -B build-linux -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release

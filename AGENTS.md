@@ -94,8 +94,9 @@
 | Skia Windows 分支语法（mock） | `cmake --build build --config Release --target airui_skia_mock_syntax` | 退出 0（MSVC + `AIRUI_SKIA_MOCK` 编译 3 个后端源文件） |
 | Skia Windows 分支语法（真 Win32 路径） | `cmake --build build --config Release --target airui_skia_winport_syntax` | 退出 0（MSVC + `AIRUI_SKIA_MOCK` + `AIRUI_SKIA_MOCK_WINPORT`，只 mock Skia API，编译 3 个后端源文件含 `SkiaPlugin.cpp`） |
 | 公共头自包含 | `cmake --build build --target check-public-headers` | 无 `Self-containment check FAILED` |
+| 工具插件 ABI（无 SDK，仅 Linux/macOS） | `bash scripts/check-tool-abi.sh`（或 `cmake --build build --target check-tool-abi`） | `check-tool-abi: PASSED (...)` |
 | 全量构建 | `cmake --build build --config Release` | 退出 0，无 `error`/`LNK` |
-| 全部测试 | `ctest --test-dir build -C Release` | `100% tests passed`（当前 31/31） |
+| 全部测试 | `ctest --test-dir build -C Release` | `100% tests passed`（当前 33/33） |
 | x86 一致性 | `cmake --build build-x86 --config Release --target airecord airui_textbox_lab` | 退出 0 |
 
 - CI **阻塞合并**的门禁只有三个 job：`full build (windows / VS2022 Win32)`、
@@ -432,7 +433,7 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   （**45 受检 / 0 豁免 / 闭包 228 文件 / 0 平台引用**，`.sh` 与 `.ps1` 两版
   一致）、公共头自包含 PASSED、两个 Skia 语法目标（`airui_skia_mock_syntax`
   与 `airui_skia_winport_syntax`）PASSED（x64 与 x86 都编过）、全量构建
-  0 错误、ctest **31/31**。
+  0 错误、ctest **33/33**。
 - 批次 7（2026-11-27）：禁词表补齐 Windows 标量类型 / 结构 / 宏命名空间；
   门禁入口加入 `platform/skia/airui`（5 个头），并加“0 入口即失败”保护；
   `SkiaSurface.h` 的原生 surface 参数由具体句柄类型改为 `void*`；
@@ -533,6 +534,23 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   跑通开帧/绘制/呈现并断言像素与 resize。**新增 `IWindow` 事件必须默认
   no-op**；公开头注释同样受门禁文本匹配（`WindowLoop.h` 里就不能写平台
   token），别把“只是注释”当豁免。
+- 批次 18（2026-11-29，跟进二十一）：工具箱插件 v0.9 契约层。
+  `src/pluginapi/airui_tool_abi.h`（`AIRUI_TOOL_ABI 1`，与绘制后端 ABI
+  **互相独立**；v1 就写死 `AiruiContext` 与 `AiruiLoadMode` 两个维度）、
+  平台无关的 `ToolManifest`（极简 JSON，未知字段跳过，拒绝 service+lazy /
+  重复 context / 未知 requires）与 `ToolRegistry`（`(id, context)` 复合键、
+  同键替换保位、`LastError`）、Windows `ToolLoader`（**PE `Machine` 预检在
+  `LoadLibraryW` 之前**；5 符号 → abi 严格相等 → 清单 → contexts → caps →
+  eager 即 create；lazy 由 `Dispatch` 触发；`DestroyAll` 只 destroy，**不
+  `FreeLibrary`**）、一份源三种声明的样例（`tool-hello` ui/lazy、
+  `tool-beacon` service/eager、`tool-abi2` abi=2 必被拒）、
+  `test_tool_registry`（平台无关，84 断言）与 `test_tool_abi`（Windows 真
+  DLL，67 断言，含 load-hook 证明前置失败没进 `LoadLibraryW`）、
+  `scripts/check-tool-abi.sh`（头只允许 `<stddef.h>`/`<stdint.h>`，C99 +
+  C++17）。**契约层不动 App 导航与 service 启动路径**；`check-tool-abi`
+  target 只在 `NOT WIN32` 定义（Windows 用样例 DLL + `test_tool_abi` 覆盖）。
+  工具 ABI 头与 toolbox 源码不在公开头门禁范围，改由该脚本约束 include。
+  本批 ctest 从 31 增到 **33**；core-clean 仍 57 文件、公共头仍 45/228。
 - 平台层剥离（§ 5）**公开头阶段已全部完成**：批次 1~6 落地——`types.h` 的
   static_assert + 平台中立别名（含 `vkey::*` / `mb::*` / `dt::*`）、4 个头
   清零签名（Responsive/ThemeJson/DrawCall/Accessibility/Fonts）、15 个 Win32
