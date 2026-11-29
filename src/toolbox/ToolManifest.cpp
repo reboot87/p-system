@@ -319,7 +319,7 @@ bool ParseRequires(Cursor& c, ToolContextDecl& decl)
     for (const std::string& name : names) {
         const uint32_t bit = CapsFromName(name);
         if (bit == 0) return c.Fail("requires 出现未知能力名");
-        decl.requires |= bit;
+        decl.requiredCaps |= bit;
     }
     return true;
 }
@@ -476,7 +476,7 @@ const ToolContextDecl* ToolManifest::FindContext(AiruiContext context) const
 uint32_t ToolManifest::RequiresFor(AiruiContext context) const
 {
     const ToolContextDecl* decl = FindContext(context);
-    return decl ? decl->requires : 0u;
+    return decl ? decl->requiredCaps : 0u;
 }
 
 bool ToolManifest::Parse(const char* utf8, ToolManifest& out, std::string& error)

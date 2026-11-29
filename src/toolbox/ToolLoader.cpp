@@ -295,7 +295,7 @@ bool ToolLoader::Load(const std::wstring& dllPath, AiruiContext context, std::st
     }
 
     const uint32_t caps    = (context == AIRUI_CTX_UI) ? m_uiCaps : m_serviceCaps;
-    const uint32_t missingCaps = decl->requires & ~caps;
+    const uint32_t missingCaps = decl->requiredCaps & ~caps;
     if (missingCaps != 0) {
         error = "缺少宿主能力: " + CapNames(missingCaps);
         FreeLibrary(module);
@@ -338,7 +338,7 @@ bool ToolLoader::Load(const std::wstring& dllPath, AiruiContext context, std::st
     entry.context      = context;
     entry.declaredMode = decl->mode;
     entry.actualMode   = decl->mode;
-    entry.requires     = decl->requires;
+    entry.requiredCaps = decl->requiredCaps;
     entry.commands     = manifest.commands;
     entry.available    = true;
     m_registry.Register(entry);

@@ -23,10 +23,10 @@ namespace toolbox {
 // 一个上下文的声明。requires 已经翻译成 AIRUI_TOOL_CAP_* 位。
 struct ToolContextDecl
 {
-    AiruiContext  context    = AIRUI_CTX_UI;
-    AiruiLoadMode mode       = AIRUI_LOAD_LAZY;
-    uint32_t      requires   = 0;
-    bool          persistent = false;   // service 侧是否随服务常驻
+    AiruiContext  context      = AIRUI_CTX_UI;
+    AiruiLoadMode mode         = AIRUI_LOAD_LAZY;
+    uint32_t      requiredCaps = 0;     // 不要命名为 requires：C++20 关键字
+    bool          persistent   = false; // service 侧是否随服务常驻
 };
 
 struct ToolManifest

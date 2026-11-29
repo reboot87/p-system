@@ -114,12 +114,15 @@ int main(void)
 {
     AiruiHostApi host;
     AiruiToolEvent event;
+    int rc;
     host.abi = AIRUI_TOOL_ABI;
     host.size = (uint32_t)sizeof(host);
     host.context = AIRUI_CTX_UI;
     event.size = (uint32_t)sizeof(event);
     event.type = AIRUI_TOOL_EVT_SHOW;
-    return probe(0, host.context, &event) == AIRUI_TOOL_RESULT_OK ? 0 : 1;
+    rc = probe(0, host.context, &event);
+    destroy(0, host.context);   /* 也验证 destroy 形状；clang 会报未使用的静态函数 */
+    return rc == AIRUI_TOOL_RESULT_OK ? 0 : 1;
 }
 EOF
 

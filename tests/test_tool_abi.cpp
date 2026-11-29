@@ -223,7 +223,7 @@ int main()
         Check(entry && entry->available, "registry entry is available");
         Check(entry && entry->declaredMode == AIRUI_LOAD_LAZY, "declared lazy is kept");
         Check(entry && entry->actualMode == AIRUI_LOAD_LAZY, "actual lazy is recorded");
-        Check(entry && entry->requires == (AIRUI_TOOL_CAP_LOG | AIRUI_TOOL_CAP_TOAST),
+        Check(entry && entry->requiredCaps == (AIRUI_TOOL_CAP_LOG | AIRUI_TOOL_CAP_TOAST),
               "requires is translated to capability bits");
         Check(registry.Available("tool.hello", AIRUI_CTX_UI), "Available(id, ctx)");
 

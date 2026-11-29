@@ -79,10 +79,10 @@ int main()
         Check(ui && ui->mode == AIRUI_LOAD_LAZY, "ui keeps declared lazy");
         Check(svc && svc->mode == AIRUI_LOAD_EAGER, "service keeps declared eager");
         Check(svc && svc->persistent, "service persistent flag");
-        Check(ui && ui->requires == (AIRUI_TOOL_CAP_IPC | AIRUI_TOOL_CAP_TOAST |
+        Check(ui && ui->requiredCaps == (AIRUI_TOOL_CAP_IPC | AIRUI_TOOL_CAP_TOAST |
                                      AIRUI_TOOL_CAP_CONFIG),
               "ui requires maps to capability bits");
-        Check(svc && svc->requires == (AIRUI_TOOL_CAP_DB |
+        Check(svc && svc->requiredCaps == (AIRUI_TOOL_CAP_DB |
                                        AIRUI_TOOL_CAP_NOTIFY_REFRESH |
                                        AIRUI_TOOL_CAP_PEER),
               "service requires maps to capability bits");
@@ -104,7 +104,7 @@ int main()
               "ui defaults to lazy");
         Check(manifest.FindContext(AIRUI_CTX_SERVICE)->mode == AIRUI_LOAD_EAGER,
               "service defaults to eager");
-        Check(manifest.FindContext(AIRUI_CTX_UI)->requires == 0,
+        Check(manifest.FindContext(AIRUI_CTX_UI)->requiredCaps == 0,
               "shorthand has no requires");
     }
 

@@ -33,9 +33,9 @@ struct ToolEntry
     AiruiLoadMode declaredMode = AIRUI_LOAD_LAZY;   // 插件声明
     AiruiLoadMode actualMode   = AIRUI_LOAD_LAZY;   // 宿主实际采用（覆盖必须可见）
 
-    uint32_t    requires   = 0;             // AIRUI_TOOL_CAP_* 位（本上下文）
-    bool        available  = false;
-    std::string lastError;                  // 不可用时的可读原因
+    uint32_t      requiredCaps = 0;         // AIRUI_TOOL_CAP_* 位（本上下文）
+    bool          available    = false;
+    std::string   lastError;                // 不可用时的可读原因
 
     std::vector<std::string> commands;
 };
