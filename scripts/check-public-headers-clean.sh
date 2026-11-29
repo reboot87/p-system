@@ -49,15 +49,25 @@ closure_files=0
 check_closure() {
     local entry="$1"
     local -a queue=("$entry")
-    local -A seen=()
+    # Indexed array + linear scan instead of an associative one: macOS ships
+    # bash 3.2, where `local -A` is a hard error ("invalid option"). A closure
+    # tops out in the low hundreds of files, so the scan is cheap.
+    local -a seen=()
+    local seen_here i
     while [ "${#queue[@]}" -gt 0 ]; do
         local f="${queue[0]}"
         queue=("${queue[@]:1}")
         [ -f "$f" ] || continue
         local key
         key="$(canonical "$f")"
-        if [ -n "${seen[$key]:-}" ]; then continue; fi
-        seen[$key]=1
+        seen_here=0
+        i=0
+        while [ "$i" -lt "${#seen[@]}" ]; do
+            if [ "${seen[$i]}" = "$key" ]; then seen_here=1; break; fi
+            i=$((i + 1))
+        done
+        if [ "$seen_here" -eq 1 ]; then continue; fi
+        seen+=("$key")
         closure_files=$((closure_files + 1))
 
         local rel="${f#$root/}"
