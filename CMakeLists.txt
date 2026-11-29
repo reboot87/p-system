@@ -596,6 +596,71 @@ if(WIN32)
     airui_console_target(test_window_loop_win32)
 endif()
 
+# ------------------------------------------------------------
+# Tool plugin ABI (item 5, v0.9 foundation)
+#
+# The manifest/registry half is platform-free so both hosts (ui and
+# service) share one implementation and it can be unit-tested on every
+# OS. The loader is Windows-only and lives in its own library so
+# airecordd can link it later without pulling any airui UI library in.
+# ------------------------------------------------------------
+add_library(airui-toolbox STATIC
+    src/toolbox/ToolManifest.cpp
+    src/toolbox/ToolRegistry.cpp
+)
+target_include_directories(airui-toolbox PUBLIC ${CMAKE_SOURCE_DIR}/src)
+
+add_executable(test_tool_registry tests/test_tool_registry.cpp)
+target_link_libraries(test_tool_registry PRIVATE airui-toolbox)
+set_target_properties(test_tool_registry PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG ${CMAKE_BINARY_DIR}/Debug
+)
+airui_console_target(test_tool_registry)
+
+# Re-runnable ABI gate (C99 + C++17, no SDK). It needs a POSIX shell and a
+# non-MSVC C/C++ compiler, which is exactly the airui-core Linux/macOS job;
+# on Windows the sample DLLs + test_tool_abi cover the same contract.
+if(NOT WIN32)
+    add_custom_target(check-tool-abi
+        COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check-tool-abi.sh
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        COMMENT "check-tool-abi: tool plugin ABI + platform-free toolbox gate"
+        VERBATIM)
+endif()
+
+if(WIN32)
+    add_library(airui-toolbox-win32 STATIC src/toolbox/ToolLoader.cpp)
+    target_link_libraries(airui-toolbox-win32 PUBLIC airui-toolbox)
+
+    # Three declarations of one sample source: ui/lazy, service/eager and
+    # an abi()=2 build the host must reject. They are in ALL so every
+    # Windows build compiles the plugin side of the ABI too. The sample
+    # only sees src/ (for pluginapi/), never the host's airui headers.
+    set(AIRUI_TOOL_SAMPLE_SRC samples/tool-hello/tool_hello.cpp)
+    foreach(_tool_sample tool-hello tool-beacon tool-abi2)
+        add_library(${_tool_sample} SHARED ${AIRUI_TOOL_SAMPLE_SRC})
+        target_include_directories(${_tool_sample} PRIVATE ${CMAKE_SOURCE_DIR}/src)
+        set_target_properties(${_tool_sample} PROPERTIES
+            OUTPUT_NAME "${_tool_sample}"
+            RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+            RUNTIME_OUTPUT_DIRECTORY_DEBUG ${CMAKE_BINARY_DIR}/Debug)
+    endforeach()
+    target_compile_definitions(tool-hello  PRIVATE AIRUI_TOOL_BUILD=1 AIRUI_TOOL_SAMPLE=1)
+    target_compile_definitions(tool-beacon PRIVATE AIRUI_TOOL_BUILD=1 AIRUI_TOOL_SAMPLE=2)
+    target_compile_definitions(tool-abi2   PRIVATE AIRUI_TOOL_BUILD=1 AIRUI_TOOL_SAMPLE=3)
+
+    # Contract test: real DLLs, real LoadLibraryW, real PE precheck.
+    add_executable(test_tool_abi tests/test_tool_abi.cpp)
+    target_link_libraries(test_tool_abi PRIVATE airui-toolbox-win32 airui-toolbox)
+    set_target_properties(test_tool_abi PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG ${CMAKE_BINARY_DIR}/Debug
+    )
+    airui_console_target(test_tool_abi)
+    add_dependencies(test_tool_abi tool-hello tool-beacon tool-abi2)
+endif()
+
 # Declarative layout model + measure/layout engine (core only)
 add_executable(test_declarative_layout
     tests/test_declarative_layout.cpp
@@ -1062,7 +1127,7 @@ endif()
 # process-level half (the exe really starts and its window answers) is
 # covered by test_app_smoke, which launches its own instance.
 enable_testing()
-foreach(_t test_core_layout test_window_loop test_window_loop_win32 test_declarative_layout test_declarative_json test_declarative_interact test_declarative_render test_declarative_gallery test_controls_core test_hot_state test_shell_hal test_paint_recorder test_paint_backend test_paint_runtime test_paint_frame test_paint_compare test_app_smoke test_skia_types test_skia_backend test_skia_plugin test_data_controls test_overlay_core test_framework_extra test_advanced_controls test_enterprise_controls test_studio_controls test_control_classes test_theme_manager test_draw_calls test_locale test_accessibility test_component_gallery test_ipc_pipe)
+foreach(_t test_core_layout test_window_loop test_window_loop_win32 test_tool_registry test_tool_abi test_declarative_layout test_declarative_json test_declarative_interact test_declarative_render test_declarative_gallery test_controls_core test_hot_state test_shell_hal test_paint_recorder test_paint_backend test_paint_runtime test_paint_frame test_paint_compare test_app_smoke test_skia_types test_skia_backend test_skia_plugin test_data_controls test_overlay_core test_framework_extra test_advanced_controls test_enterprise_controls test_studio_controls test_control_classes test_theme_manager test_draw_calls test_locale test_accessibility test_component_gallery test_ipc_pipe)
     # Several of these targets are platform-conditional (WIN32-only or
     # AIRUI_WITH_SKIA / Skia-plugin builds), so they legitimately do not exist
     # on every platform. Register the ones that ARE present; do not FATAL on a

@@ -129,6 +129,7 @@ jobs:
           cmake --build build-core --config Release --target test_paint_recorder
           cmake --build build-core --config Release --target test_paint_backend
           cmake --build build-core --config Release --target test_skia_types
+          cmake --build build-core --config Release --target test_tool_registry
 
       - name: Run platform-free HAL tests
         run: |
@@ -136,6 +137,7 @@ jobs:
           ./build-core/test_paint_recorder
           ./build-core/test_paint_backend
           ./build-core/test_skia_types
+          ./build-core/test_tool_registry
 
       - name: Core cleanliness gate
         run: bash scripts/check-core-clean.sh
@@ -148,6 +150,9 @@ jobs:
 
       - name: Core smoke test (compile + link + run core tests)
         run: bash scripts/check-core-linux-smoke.sh
+
+      - name: Tool plugin ABI gate (C99 + C++17, no SDK)
+        run: bash scripts/check-tool-abi.sh
 
       # P3-5: report-only count of TODO(<domain>) markers so known debt stays
       # visible in the log. Never gates the job; excludes vendored third-party
