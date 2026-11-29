@@ -421,7 +421,7 @@
 
 ### P3-5 检索式欠账标记
 
-- **证据**：全库 `TODO` / `FIXME` / `HACK` **0 个**，但未完成工作藏在散文注释里：`Accessibility.cpp:23`「实际需要实现 IAccessible」、`Layout.cpp:182`「暂时用字体行高估算」、`gallery/main.cpp:139-140` 空回调占位、`docs/toolbox-plugin-plan.md:3`「待评审」。
+- **证据（历史）**：全库 `TODO` / `FIXME` / `HACK` **0 个**，但未完成工作藏在散文注释里：`Accessibility.cpp:23`「实际需要实现 IAccessible」、`Layout.cpp:182`「暂时用字体行高估算」、`gallery/main.cpp:139-140` 空回调占位、`docs/toolbox-plugin-plan.md:3`「待评审」。**2026-11-29 已清零**：计划文档状态改为「实施中」，`git grep -nE "TODO\([a-z]+\)"` 在 `docs/` 与 `src/` 均为 0 处。
 - **改法**：把这些统一改成 `TODO(<领域>): ...` 格式并汇总进 `docs/ROADMAP.md` 的「未实现清单」；CI 加一步统计 TODO 数量（仅报告，不失败）。
 - **验收**：`git grep -n "TODO("` 能一次列出所有已知欠账。
 

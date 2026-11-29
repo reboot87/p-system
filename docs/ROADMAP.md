@@ -58,10 +58,12 @@
 ### E. 代码内 TODO 检索（P3-5）
 
 把散落在注释里的未完成工作统一成 `TODO(<领域>): ...` 标记，可按域名检索：
-`git grep 'TODO('` 可一次列出全部已知欠账（实测 `docs/` 共 **5 处**、
-含本文自引计数，`src/` 已清零；另 `third_party/sqlite/sqlite3.c` 有 7 处上游自带标记，非本项目债务）。
+`git grep -nE "TODO\([a-z]+\)"` 在 `docs/` 与 `src/` 均为 **0 处**
+（2026-11-29 跟进二十一后，计划文档的 `TODO(doc)` 随状态改为「实施中」而
+移除）；另 `third_party/sqlite/sqlite3.c` 有 7 处上游自带标记，非本项目债务。
 
-- **`doc`**（`docs/toolbox-plugin-plan.md`，1 处）：工具箱化规划仍待评审/完善。
+- **已全部还清**（`doc` 项于 2026-11-29 随 `docs/toolbox-plugin-plan.md`
+  状态更新移除）。
 - 已还清：`layout`（`ILayoutItem::PreferredSize()` 虚函数，2026-11-21）、
   `theme`（`LastLoadedThemeName()`，2026-11-21）、`a11y` 的 `IAccessible` 主体
   （`WM_GETOBJECT` → `a11y::HandleGetObject*` → `AccessibleObject`，含
