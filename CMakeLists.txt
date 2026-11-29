@@ -69,6 +69,7 @@ set(AIRUI_CORE_SOURCES
     src/airui/core/src/ShellCore.cpp
     src/airui/core/src/PaintRecorder.cpp
     src/airui/core/src/PaintBackend.cpp
+    src/airui/core/src/WindowLoop.cpp
 )
 add_library(airui-core STATIC ${AIRUI_CORE_SOURCES})
 target_include_directories(airui-core PUBLIC
@@ -566,6 +567,35 @@ set_target_properties(test_core_layout PROPERTIES
 )
 airui_console_target(test_core_layout)
 
+# Window host contract: a scripted IWindow + a recording frame source drive
+# the platform-free WindowLoop (no platform header, so this runs on every
+# host). This is the skeleton a Skia window shell reuses.
+add_executable(test_window_loop
+    tests/test_window_loop.cpp
+)
+target_link_libraries(test_window_loop airui-core)
+set_target_properties(test_window_loop PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG ${CMAKE_BINARY_DIR}/Debug
+)
+airui_console_target(test_window_loop)
+
+if(WIN32)
+    # Same loop against a real HWND / WM_PAINT, with GdiPainter on a DIB
+    # standing in for a Skia window shell's open/draw/present frame.
+    add_executable(test_window_loop_win32
+        tests/test_window_loop_win32.cpp
+    )
+    target_include_directories(test_window_loop_win32 PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/airui/platform/win32)
+    target_link_libraries(test_window_loop_win32 PRIVATE airui-win32 airui-core)
+    set_target_properties(test_window_loop_win32 PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG ${CMAKE_BINARY_DIR}/Debug
+    )
+    airui_console_target(test_window_loop_win32)
+endif()
+
 # Declarative layout model + measure/layout engine (core only)
 add_executable(test_declarative_layout
     tests/test_declarative_layout.cpp
@@ -1032,7 +1062,7 @@ endif()
 # process-level half (the exe really starts and its window answers) is
 # covered by test_app_smoke, which launches its own instance.
 enable_testing()
-foreach(_t test_core_layout test_declarative_layout test_declarative_json test_declarative_interact test_declarative_render test_declarative_gallery test_controls_core test_hot_state test_shell_hal test_paint_recorder test_paint_backend test_paint_runtime test_paint_frame test_paint_compare test_app_smoke test_skia_types test_skia_backend test_skia_plugin test_data_controls test_overlay_core test_framework_extra test_advanced_controls test_enterprise_controls test_studio_controls test_control_classes test_theme_manager test_draw_calls test_locale test_accessibility test_component_gallery test_ipc_pipe)
+foreach(_t test_core_layout test_window_loop test_window_loop_win32 test_declarative_layout test_declarative_json test_declarative_interact test_declarative_render test_declarative_gallery test_controls_core test_hot_state test_shell_hal test_paint_recorder test_paint_backend test_paint_runtime test_paint_frame test_paint_compare test_app_smoke test_skia_types test_skia_backend test_skia_plugin test_data_controls test_overlay_core test_framework_extra test_advanced_controls test_enterprise_controls test_studio_controls test_control_classes test_theme_manager test_draw_calls test_locale test_accessibility test_component_gallery test_ipc_pipe)
     # Several of these targets are platform-conditional (WIN32-only or
     # AIRUI_WITH_SKIA / Skia-plugin builds), so they legitimately do not exist
     # on every platform. Register the ones that ARE present; do not FATAL on a

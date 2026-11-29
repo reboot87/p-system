@@ -224,6 +224,13 @@ public:
     virtual void OnBlur(std::function<void()>) {}
     virtual void OnDpiChanged(std::function<void(int dpi)>) {}
 
+    // The client area needs repainting (the host window system sent a
+    // paint message). A host that drives IWindow uses this to decide when
+    // to open a frame; a backend without an OS paint cycle may invoke it
+    // from RequestRedraw(), so hosts have exactly one repaint path on
+    // every platform.
+    virtual void OnPaint(std::function<void()>) {}
+
     // ---- caption buttons, decoded by the backend ----
     virtual void OnMinimize(std::function<void()>) = 0;
     virtual void OnMaximizeRestore(std::function<void()>) = 0;

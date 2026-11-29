@@ -88,6 +88,13 @@ public:
     void OnBlur(std::function<void()> cb) override { m_onBlur = std::move(cb); }
     void OnDpiChanged(std::function<void(int)> cb) override { m_onDpi = std::move(cb); }
     void OnResized(std::function<void(Rect)> cb) override { m_onResized = std::move(cb); }
+    void OnPaint(std::function<void()> cb) override { m_onPaint = std::move(cb); }
+
+    // The host owns the WndProc (Shell / gallery), so it forwards WM_PAINT
+    // here; PumpEvent does it automatically when the message is forwarded.
+    void NotifyPaint() {
+        if (m_onPaint) m_onPaint();
+    }
 
     void OnMinimize(std::function<void()> cb) override { m_onMinimize = std::move(cb); }
     void OnMaximizeRestore(std::function<void()> cb) override { m_onMaxRestore = std::move(cb); }
@@ -163,6 +170,12 @@ public:
                 m_onResized(Rect{ rc.left, rc.top, rc.right, rc.bottom });
             }
             break;
+        case WM_PAINT:
+            // A host that forwards WM_PAINT gets the OnPaint notification
+            // without wiring its own callback; it still has to BeginPaint
+            // to validate the update region.
+            NotifyPaint();
+            break;
         case WM_GETMINMAXINFO:
             // Turn SetMinSize() into a real window constraint.
             if ((m_minW > 0 || m_minH > 0) && lp) {
@@ -196,6 +209,7 @@ private:
     std::function<void()> m_onFocus, m_onBlur;
     std::function<void(int)> m_onDpi;
     std::function<void(Rect)> m_onResized;
+    std::function<void()> m_onPaint;
     std::function<void()> m_onMinimize, m_onMaxRestore, m_onClose;
 };
 
