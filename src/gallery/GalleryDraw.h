@@ -17,7 +17,7 @@ struct ComponentLayout
 {
     Card::Config cardConfig; 
     Rect drawRect;
-    enum Type { CARD_TYPE } type;
+    enum class Type { Card } type = Type::Card;
 };
 
 // 布局计算函数（不绘制，仅返回组件信息）

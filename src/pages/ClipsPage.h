@@ -100,15 +100,12 @@ private:
     // ---- 自绘热区 ----
     // 工具条胶囊、＋按钮、详情面板三键、备注框都是 Canvas 画的，没有
     // air::ui::WindowHandle，Windows 不会替我们记悬停/按下：状态在这里维护。
-    enum HotId : int
-    {
-        kHotNone      = 0,
-        kHotChip      = 100,   // +0..3
-        kHotAddBtn    = 110,
-        kHotFormClose = 111,
-        kHotDBtn      = 120,   // +0..2
-        kHotNoteBox   = 130,
-    };
+    static constexpr int kHotNone      = 0;
+    static constexpr int kHotChip      = 100;   // +0..3
+    static constexpr int kHotAddBtn    = 110;
+    static constexpr int kHotFormClose = 111;
+    static constexpr int kHotDBtn      = 120;   // +0..2
+    static constexpr int kHotNoteBox   = 130;
     air::ui::HotState m_hot;
     int  m_hoverOp    = -1;   // 列表行内操作钮：0复制 1备注 2删除
     int  m_hoverOpRow = -1;

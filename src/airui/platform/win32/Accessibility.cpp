@@ -29,7 +29,7 @@ namespace a11y {
 // ------------------------------------------------------------
 struct WidgetAccProps
 {
-    Role         role     = ROLE_UNKNOWN;
+    Role         role     = Role::Unknown;
     DWORD        state    = 0;     // State 位组合
     std::wstring name;
     std::wstring desc;
@@ -53,7 +53,7 @@ static WidgetAccProps GetProps(HWND hwnd)
 static void PutProps(HWND hwnd, const WidgetAccProps& p)
 {
     AcquireSRWLockExclusive(&g_lock);
-    if (p.role == ROLE_UNKNOWN && p.state == 0 && p.name.empty() &&
+    if (p.role == Role::Unknown && p.state == 0 && p.name.empty() &&
         p.desc.empty() && p.value.empty() &&
         p.valueMin.empty() && p.valueMax.empty())
         g_accProps.erase(hwnd);          // 全空 -> 收掉表项
@@ -194,9 +194,9 @@ public:
         if (!IsWindow(m_hwnd)) return E_FAIL;
         if (!IsSelf(varChild)) return E_INVALIDARG;
         const WidgetAccProps p = GetProps(m_hwnd);
-        if (p.role == ROLE_UNKNOWN) return S_FALSE;
+        if (p.role == Role::Unknown) return S_FALSE;
         pvarRole->vt = VT_I4;
-        pvarRole->lVal = p.role;
+        pvarRole->lVal = static_cast<long>(p.role);
         return S_OK;
     }
     IFACEMETHODIMP get_accState(VARIANT varChild, VARIANT* pvarState) override
@@ -211,19 +211,19 @@ public:
         if (!IsWindowVisible(m_hwnd))  st |= STATE_SYSTEM_INVISIBLE;
         if (!IsWindowEnabled(m_hwnd))  st |= STATE_SYSTEM_UNAVAILABLE;
         if (GetFocus() == m_hwnd)      st |= STATE_SYSTEM_FOCUSED;
-        if (p.state & STATE_FOCUSED)    st |= STATE_SYSTEM_FOCUSED;
-        if (p.state & STATE_CHECKED)    st |= STATE_SYSTEM_CHECKED;
-        if (p.state & STATE_MIXED)      st |= STATE_SYSTEM_MIXED;
-        if (p.state & STATE_SELECTED)   st |= STATE_SYSTEM_SELECTED;
-        if (p.state & STATE_PRESSED)    st |= STATE_SYSTEM_PRESSED;
-        if (p.state & STATE_READONLY)   st |= STATE_SYSTEM_READONLY;
-        if (p.state & STATE_HOTTRACKED) st |= STATE_SYSTEM_HOTTRACKED;
-        if (p.state & STATE_DEFAULT)    st |= STATE_SYSTEM_DEFAULT;
-        if (p.state & STATE_EXPANDED)   st |= STATE_SYSTEM_EXPANDED;
-        if (p.state & STATE_COLLAPSED)  st |= STATE_SYSTEM_COLLAPSED;
-        if (p.state & STATE_BUSY)       st |= STATE_SYSTEM_BUSY;
-        if (p.state & STATE_OFFSCREEN)  st |= STATE_SYSTEM_OFFSCREEN;
-        if (p.state & STATE_HASPOPUP)   st |= STATE_SYSTEM_HASPOPUP;
+        if (p.state & static_cast<DWORD>(State::Focused))    st |= STATE_SYSTEM_FOCUSED;
+        if (p.state & static_cast<DWORD>(State::Checked))    st |= STATE_SYSTEM_CHECKED;
+        if (p.state & static_cast<DWORD>(State::Mixed))      st |= STATE_SYSTEM_MIXED;
+        if (p.state & static_cast<DWORD>(State::Selected))   st |= STATE_SYSTEM_SELECTED;
+        if (p.state & static_cast<DWORD>(State::Pressed))    st |= STATE_SYSTEM_PRESSED;
+        if (p.state & static_cast<DWORD>(State::ReadOnly))   st |= STATE_SYSTEM_READONLY;
+        if (p.state & static_cast<DWORD>(State::HotTracked)) st |= STATE_SYSTEM_HOTTRACKED;
+        if (p.state & static_cast<DWORD>(State::Default))    st |= STATE_SYSTEM_DEFAULT;
+        if (p.state & static_cast<DWORD>(State::Expanded))   st |= STATE_SYSTEM_EXPANDED;
+        if (p.state & static_cast<DWORD>(State::Collapsed))  st |= STATE_SYSTEM_COLLAPSED;
+        if (p.state & static_cast<DWORD>(State::Busy))       st |= STATE_SYSTEM_BUSY;
+        if (p.state & static_cast<DWORD>(State::Offscreen))  st |= STATE_SYSTEM_OFFSCREEN;
+        if (p.state & static_cast<DWORD>(State::HasPopup))   st |= STATE_SYSTEM_HASPOPUP;
         pvarState->vt = VT_I4;
         pvarState->lVal = (LONG)st;
         return S_OK;
@@ -272,7 +272,7 @@ public:
         if (!IsWindow(m_hwnd)) return E_FAIL;
         if (!IsSelf(varChild)) return E_INVALIDARG;
         const WidgetAccProps p = GetProps(m_hwnd);
-        if (p.role != ROLE_BUTTON && p.role != ROLE_MENUITEM) return S_FALSE;
+        if (p.role != Role::Button && p.role != Role::MenuItem) return S_FALSE;
         *pszDefaultAction = SysAllocString(L"Press");
         return *pszDefaultAction ? S_OK : E_OUTOFMEMORY;
     }
@@ -281,7 +281,7 @@ public:
         if (!IsWindow(m_hwnd)) return E_FAIL;
         if (!IsSelf(varChild)) return E_INVALIDARG;
         const WidgetAccProps p = GetProps(m_hwnd);
-        if (p.role != ROLE_BUTTON && p.role != ROLE_MENUITEM) return S_FALSE;
+        if (p.role != Role::Button && p.role != Role::MenuItem) return S_FALSE;
         const int id = GetDlgCtrlID(m_hwnd);
         const HWND parent = GetParent(m_hwnd);
         if (id <= 0 || !parent) return S_FALSE;
@@ -409,7 +409,8 @@ void SetAccessibleState(WindowHandle hwnd, State state, bool on)
     const HWND h = reinterpret_cast<HWND>(hwnd);
     if (!h) return;
     WidgetAccProps p = GetProps(h);
-    if (on) p.state |= state; else p.state &= ~(DWORD)state;
+    const DWORD bits = static_cast<DWORD>(state);
+    if (on) p.state |= bits; else p.state &= ~bits;
     PutProps(h, p);
     NotifyWinEvent(EVENT_OBJECT_STATECHANGE, h, OBJID_CLIENT, CHILDID_SELF);
 }
@@ -431,16 +432,16 @@ void EnableForWidget(Widget* w, const std::wstring& name, Role role)
 {
     if (!w || !w->Native()) return;
     HWND hwnd = reinterpret_cast<HWND>(w->Native());
-    if (role != ROLE_UNKNOWN) SetAccessibleRole(hwnd, role);
+    if (role != Role::Unknown) SetAccessibleRole(hwnd, role);
     if (!name.empty()) SetAccessibleName(hwnd, name);
 
     // 根据控件类型推断角色
-    if (role == ROLE_UNKNOWN) {
+    if (role == Role::Unknown) {
         wchar_t className[64];
         GetClassNameW(hwnd, className, 64);
-        if (wcscmp(className, L"Button") == 0) SetAccessibleRole(hwnd, ROLE_BUTTON);
-        else if (wcscmp(className, L"Edit") == 0) SetAccessibleRole(hwnd, ROLE_TEXTBOX);
-        else if (wcscmp(className, L"ListBox") == 0) SetAccessibleRole(hwnd, ROLE_LISTBOX);
+        if (wcscmp(className, L"Button") == 0) SetAccessibleRole(hwnd, Role::Button);
+        else if (wcscmp(className, L"Edit") == 0) SetAccessibleRole(hwnd, Role::TextBox);
+        else if (wcscmp(className, L"ListBox") == 0) SetAccessibleRole(hwnd, Role::ListBox);
     }
 }
 
@@ -455,7 +456,7 @@ LiveRegion::LiveRegion()
         L"STATIC", L"", WS_POPUP,
         0, 0, 1, 1, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
     if (m_hwnd) {
-        SetAccessibleRole(m_hwnd, ROLE_ALERT);
+        SetAccessibleRole(m_hwnd, Role::Alert);
         SetAccessibleName(m_hwnd, L"Live Region");   // 同时把窗口标注进属性表
     }
 }

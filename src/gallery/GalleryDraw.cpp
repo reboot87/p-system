@@ -381,26 +381,26 @@ std::vector<ComponentLayout> CalculateGalleryLayout(int left, int top, int width
     ComponentLayout header0;
     header0.cardConfig = {};
     header0.drawRect = {left, top + 22, right, top + 58};
-    header0.type = ComponentLayout::CARD_TYPE;
+    header0.type = ComponentLayout::Type::Card;
     layouts.push_back(header0);
 
     header0.cardConfig = {};
     header0.drawRect = {left, top + 58, right, top + 82};
-    header0.type = ComponentLayout::CARD_TYPE;
+    header0.type = ComponentLayout::Type::Card;
     layouts.push_back(header0);
 
     // --- 2. 调色板布局 ---
     ComponentLayout paletteSection;
     paletteSection.cardConfig = {};
     paletteSection.drawRect = {left, top + 110, right, top + 132};
-    paletteSection.type = ComponentLayout::CARD_TYPE;
+    paletteSection.type = ComponentLayout::Type::Card;
     layouts.push_back(paletteSection);
 
     // --- 3. 按钮布局 ---
     ComponentLayout buttonSection;
     buttonSection.cardConfig = {};
     buttonSection.drawRect = {left, top + 300, right, top + 322};
-    buttonSection.type = ComponentLayout::CARD_TYPE;
+    buttonSection.type = ComponentLayout::Type::Card;
     layouts.push_back(buttonSection);
 
     // --- 4. 卡片布局 ---
@@ -434,7 +434,7 @@ std::vector<ComponentLayout> CalculateGalleryLayout(int left, int top, int width
         
         layout.cardConfig = cfg;
         layout.drawRect = cfg.rect;
-        layout.type = ComponentLayout::CARD_TYPE;
+        layout.type = ComponentLayout::Type::Card;
         layouts.push_back(layout);
     };
     

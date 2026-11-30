@@ -57,11 +57,11 @@ struct LayerItemRects {
 };
 
 struct Item {
-    enum Kind { Section, Button, Checkbox, Radio, Slider, ProgressBar, ToggleSwitch,
+    enum class Kind { Section, Button, Checkbox, Radio, Slider, ProgressBar, ToggleSwitch,
                 TextField, Segmented, ComboBox, Tag, Rating, Stepper, ProgressRing,
                 Badge, Alert, Tabs, Avatar, Skeleton,
                 Table, List, Tree, Breadcrumb, Pagination, Toast,
-                OverlayTrigger, OverlayHint, Extra } kind = Button;
+                OverlayTrigger, OverlayHint, Extra } kind = Kind::Button;
     Rect rect;
     std::wstring text;
     BtnStyle style = BtnStyle::Primary;
@@ -249,7 +249,7 @@ public:
                 Point cp = { pt.x - m_content.left,
                              pt.y - (m_content.top - m_scroll) };
                 for (const auto& it : m_items) {
-                    if (it.kind != Item::Extra || it.ext < 0) continue;
+                    if (it.kind != Item::Kind::Extra || it.ext < 0) continue;
                     if (!HitRect(it.rect, cp)) continue;
                     if (extragallery::ExtraWheel(it.ext, -step, m_x, Mx())) {
                         if (m_shell) m_shell->Invalidate();
@@ -548,7 +548,7 @@ public:
             if (r.bottom < region.top || r.top > region.bottom) continue;
             if (!touchesClip(r)) continue;
             // Hover highlight for all interactive items
-            if (it.kind != Item::Section && it.kind != Item::Extra &&
+            if (it.kind != Item::Kind::Section && it.kind != Item::Kind::Extra &&
                 it.hover && !it.disabled) {
                 Rect hl = r;
                 hl.top -= 4;
@@ -557,7 +557,7 @@ public:
                 hl.right += 4;
                 g.FillRound(hl, Pal().active, 6);
             }
-            if (it.kind == Item::Section) {
+            if (it.kind == Item::Kind::Section) {
                 // 分组标题：左侧主色强调条 + 标题 + 底部分隔线
                 Rect accent = { r.left, r.top + 3, r.left + 4, r.bottom - 3 };
                 g.FillRound(accent, p.primary, 2);
@@ -566,13 +566,13 @@ public:
                 g.Text(tr, it.text, FontRole::Section, p.text,
                        dt::SingleLine | dt::Left | dt::VCenter);
                 g.HLine(r.left, r.right, r.bottom + 8, p.split);
-            } else if (it.kind == Item::Button) {
+            } else if (it.kind == Item::Kind::Button) {
                 g.Button(r,it.text,it.style,it.hover,it.pressed,it.disabled);
-            } else if (it.kind == Item::Checkbox) {
+            } else if (it.kind == Item::Kind::Checkbox) {
                 g.Checkbox(r,it.text,it.checked,it.hover,it.disabled);
-            } else if (it.kind == Item::Radio) {
+            } else if (it.kind == Item::Kind::Radio) {
                 g.Radio(r,it.text,it.checked,it.hover,it.disabled);
-            } else if (it.kind == Item::Slider) {
+            } else if (it.kind == Item::Kind::Slider) {
                 Rect rc{ r.left, r.top, r.right, r.bottom };
                 SliderState st;
                 st.base.hover = it.hover;
@@ -582,13 +582,13 @@ public:
                 st.min = 0; st.max = 100;
                 CanvasPainter painter(g);
                 PaintSlider(painter, rc, st, Pal(), Mx());
-            } else if (it.kind == Item::ProgressBar) {
+            } else if (it.kind == Item::Kind::ProgressBar) {
                 Rect rc{ r.left, r.top, r.right, r.bottom };
                 ControlState st;
                 st.disabled = it.disabled;
                 CanvasPainter painter(g);
                 PaintProgressBar(painter, rc, it.progress, st, Pal(), Mx());
-            } else if (it.kind == Item::ToggleSwitch) {
+            } else if (it.kind == Item::Kind::ToggleSwitch) {
                 Rect rc{ r.left, r.top, r.right, r.bottom };
                 ToggleState st;
                 st.base.hover = it.hover;
@@ -597,7 +597,7 @@ public:
                 st.on = it.toggled;
                 CanvasPainter painter(g);
                 PaintToggleSwitch(painter, rc, st, Pal(), Mx());
-            } else if (it.kind == Item::TextField) {
+            } else if (it.kind == Item::Kind::TextField) {
                 Rect rc{ r.left, r.top, r.right, r.bottom };
                 TextFieldState st;
                 st.base.disabled = it.disabled;
@@ -606,7 +606,7 @@ public:
                 st.placeholder = it.placeholder.empty() ? L"输入内容..." : it.placeholder;
                 CanvasPainter painter(g);
                 PaintTextField(painter, rc, st, Pal(), Mx());
-            } else if (it.kind == Item::Segmented) {
+            } else if (it.kind == Item::Kind::Segmented) {
                 Rect rc{ r.left, r.top, r.right, r.bottom };
                 SegmentedState st;
                 st.base.disabled = it.disabled;
@@ -615,7 +615,7 @@ public:
                 st.selected = it.segmentedSelected;
                 CanvasPainter painter(g);
                 PaintSegmented(painter, rc, st, Pal(), Mx());
-            } else if (it.kind == Item::ComboBox) {
+            } else if (it.kind == Item::Kind::ComboBox) {
                 Rect rc{ r.left, r.top, r.right, r.bottom };
                 ComboBoxState st;
                 st.base.disabled = it.disabled;
@@ -623,7 +623,7 @@ public:
                 st.text = L"请选择";
                 CanvasPainter painter(g);
                 PaintComboBox(painter, rc, st, Pal(), Mx());
-            } else if (it.kind == Item::Tag) {
+            } else if (it.kind == Item::Kind::Tag) {
                 Rect rc{ r.left, r.top, r.right, r.bottom };
                 TagState st;
                 st.base.disabled = it.disabled;
@@ -632,7 +632,7 @@ public:
                 st.selected = it.tagSelected;
                 CanvasPainter painter(g);
                 PaintTag(painter, rc, st, Pal(), Mx());
-            } else if (it.kind == Item::Rating) {
+            } else if (it.kind == Item::Kind::Rating) {
                 Rect rc{ r.left, r.top, r.right, r.bottom };
                 RatingState st;
                 st.base.disabled = it.disabled;
@@ -640,7 +640,7 @@ public:
                 st.rating = it.rating;
                 CanvasPainter painter(g);
                 PaintRating(painter, rc, st, Pal(), Mx());
-            } else if (it.kind == Item::Stepper) {
+            } else if (it.kind == Item::Kind::Stepper) {
                 Rect rc{ r.left, r.top, r.right, r.bottom };
                 StepperState st;
                 st.base.disabled = it.disabled;
@@ -648,21 +648,21 @@ public:
                 st.value = it.stepperValue;
                 CanvasPainter painter(g);
                 PaintStepper(painter, rc, st, Pal(), Mx());
-            } else if (it.kind == Item::ProgressRing) {
+            } else if (it.kind == Item::Kind::ProgressRing) {
                 Rect rc{ r.left, r.top, r.right, r.bottom };
                 ProgressRingState st;
                 st.base.disabled = it.disabled;
                 st.progress = it.progress;
                 CanvasPainter painter(g);
                 PaintProgressRing(painter, rc, st, Pal(), Mx());
-            } else if (it.kind == Item::Badge) {
+            } else if (it.kind == Item::Kind::Badge) {
                 Rect rc{ r.left, r.top, r.right, r.bottom };
                 BadgeState st;
                 st.base.disabled = it.disabled;
                 st.text = it.text.empty() ? L"99+" : it.text;
                 CanvasPainter painter(g);
                 PaintBadge(painter, rc, st, Pal(), Mx());
-            } else if (it.kind == Item::Alert) {
+            } else if (it.kind == Item::Kind::Alert) {
                 Rect rc{ r.left, r.top, r.right, r.bottom };
                 AlertState st;
                 st.base.disabled = it.disabled;
@@ -671,7 +671,7 @@ public:
                 st.message = it.message;
                 CanvasPainter painter(g);
                 PaintAlert(painter, rc, st, Pal(), Mx());
-            } else if (it.kind == Item::Tabs) {
+            } else if (it.kind == Item::Kind::Tabs) {
                 Rect rc{ r.left, r.top, r.right, r.bottom };
                 TabsState st;
                 st.base.disabled = it.disabled;
@@ -680,7 +680,7 @@ public:
                 st.hovered = it.hover ? (it.tabsSelected + 1) % 4 : -1;
                 CanvasPainter painter(g);
                 PaintTabs(painter, rc, st, Pal(), Mx());
-            } else if (it.kind == Item::Avatar) {
+            } else if (it.kind == Item::Kind::Avatar) {
                 Rect rc{ r.left, r.top, r.right, r.bottom };
                 AvatarState st;
                 st.base.disabled = it.disabled;
@@ -688,34 +688,34 @@ public:
                 st.text = it.text.empty() ? L"A" : it.text;
                 CanvasPainter painter(g);
                 PaintAvatar(painter, rc, st, Pal(), Mx());
-            } else if (it.kind == Item::Skeleton) {
+            } else if (it.kind == Item::Kind::Skeleton) {
                 Rect rc{ r.left, r.top, r.right, r.bottom };
                 SkeletonState st;
                 st.base.disabled = it.disabled;
                 st.lines = it.lines;
                 CanvasPainter painter(g);
                 PaintSkeleton(painter, rc, st, Pal(), Mx());
-            } else if (it.kind == Item::Table) {
+            } else if (it.kind == Item::Kind::Table) {
                 CanvasPainter painter(g);
                 PaintTable(painter, Rect{r.left, r.top, r.right, r.bottom},
                            m_table, Pal(), Mx());
-            } else if (it.kind == Item::List) {
+            } else if (it.kind == Item::Kind::List) {
                 CanvasPainter painter(g);
                 PaintList(painter, Rect{r.left, r.top, r.right, r.bottom},
                           m_list, Pal(), Mx());
-            } else if (it.kind == Item::Tree) {
+            } else if (it.kind == Item::Kind::Tree) {
                 CanvasPainter painter(g);
                 PaintTree(painter, Rect{r.left, r.top, r.right, r.bottom},
                           m_tree, Pal(), Mx());
-            } else if (it.kind == Item::Breadcrumb) {
+            } else if (it.kind == Item::Kind::Breadcrumb) {
                 CanvasPainter painter(g);
                 PaintBreadcrumb(painter, Rect{r.left, r.top, r.right, r.bottom},
                                 m_crumb, Pal(), Mx());
-            } else if (it.kind == Item::Pagination) {
+            } else if (it.kind == Item::Kind::Pagination) {
                 CanvasPainter painter(g);
                 PaintPagination(painter, Rect{r.left, r.top, r.right, r.bottom},
                                 m_pager, Pal(), Mx());
-            } else if (it.kind == Item::Toast) {
+            } else if (it.kind == Item::Kind::Toast) {
                 const int idx = it.value;
                 const bool hidden = idx < 0 || idx >= (int)m_toastHidden.size()
                                  || m_toastHidden[idx];
@@ -731,17 +731,17 @@ public:
                     PaintToast(painter, Rect{r.left, r.top, r.right, r.bottom},
                                st, Pal(), Mx());
                 }
-            } else if (it.kind == Item::OverlayTrigger) {
+            } else if (it.kind == Item::Kind::OverlayTrigger) {
                 ControlState st;
                 st.hover = it.hover;
                 st.pressed = it.pressed;
                 CanvasPainter painter(g);
                 PaintButton(painter, Rect{r.left, r.top, r.right, r.bottom},
                             it.text, ButtonStyle::Secondary, st, Pal(), Mx());
-            } else if (it.kind == Item::OverlayHint) {
+            } else if (it.kind == Item::Kind::OverlayHint) {
                 g.Text(r, it.text, FontRole::Meta, p.textSub,
                        dt::SingleLine | dt::Left | dt::VCenter | dt::NoPrefix);
-            } else if (it.kind == Item::Extra && it.ext >= 0) {
+            } else if (it.kind == Item::Kind::Extra && it.ext >= 0) {
                 CanvasPainter painter(g);
                 extragallery::DrawExtraControl(painter,
                     Rect{r.left, r.top, r.right, r.bottom},
@@ -1110,7 +1110,7 @@ private:
         const auto fit = m_focusToItem.find(id);
         if (fit == m_focusToItem.end() || fit->second >= m_items.size()) return;
         const Item& it = m_items[fit->second];
-        if (it.kind == Item::OverlayTrigger) {
+        if (it.kind == Item::Kind::OverlayTrigger) {
             OpenOverlay(it.value, Rect{it.rect.left, it.rect.top,
                                        it.rect.right, it.rect.bottom});
             return;
@@ -1189,24 +1189,24 @@ private:
             Rect rc{it.rect.left, it.rect.top, it.rect.right, it.rect.bottom};
             Point hit{p.x, p.y};
             switch (it.kind) {
-            case Item::Table: {
+            case Item::Kind::Table: {
                 const int row = TableRowAt(rc, m_table, Mx(), hit);
                 tableHover = row < 0 ? -1 : row;
                 break;
             }
-            case Item::List:
+            case Item::Kind::List:
                 listHover = ListRowAt(rc, m_list, Mx(), hit);
                 break;
-            case Item::Tree:
+            case Item::Kind::Tree:
                 treeHover = TreeRowAt(rc, m_tree, Mx(), hit);
                 break;
-            case Item::Breadcrumb:
+            case Item::Kind::Breadcrumb:
                 crumbHover = BreadcrumbHit(rc, m_crumb, Mx(), hit);
                 break;
-            case Item::Pagination:
+            case Item::Kind::Pagination:
                 pagerHover = PaginationHit(rc, m_pager, Mx(), hit);
                 break;
-            case Item::Toast:
+            case Item::Kind::Toast:
                 toastHover = it.value;
                 if (it.value >= 0 && it.value < (int)m_toastHidden.size() &&
                     !m_toastHidden[it.value]) {
@@ -1235,7 +1235,7 @@ private:
         InitData();
         // 保留交互状态：resize 重建布局时，复选/单选的选中状态不丢失
         for (auto& it : m_items) {
-            if (it.kind == Item::Checkbox || it.kind == Item::Radio)
+            if (it.kind == Item::Kind::Checkbox || it.kind == Item::Kind::Radio)
                 m_checked[it.text] = it.checked;
         }
 
@@ -1251,7 +1251,7 @@ private:
             // 搜索过滤：查询词非空时，只保留名字命中的分组。
             // 命中判断对 ASCII 大小写不敏感（Button / button 都能搜到）。
             if (FilterActive() && !NameMatches(t)) return false;
-            Item it; it.kind=Item::Section; it.text=t; it.rect={x,y,x+contentW,y+22};
+            Item it; it.kind=Item::Kind::Section; it.text=t; it.rect={x,y,x+contentW,y+22};
             m_items.push_back(it);
             m_sectionTop[t] = y;                 // 供导航跳转
             m_sections.push_back({t, y});        // 供滚动高亮
@@ -1271,7 +1271,7 @@ private:
             for (int i = 0; i < 4; i++) {
                 int cx = x + (idx % cols) * (bw + gap);
                 int cy = y + (idx / cols) * (bh + gap);
-                Item it; it.kind=Item::Button; it.text=texts[i]; it.style=styles[i];
+                Item it; it.kind=Item::Kind::Button; it.text=texts[i]; it.style=styles[i];
                 it.rect={cx, cy, cx+bw, cy+bh}; m_items.push_back(it);
                 idx++;
             }
@@ -1284,7 +1284,7 @@ private:
             bool horizontal = contentW >= 360;
             const wchar_t* texts[] = {L"选项A", L"选项B"};
             for (int i = 0; i < 2; i++) {
-                Item it; it.kind=Item::Checkbox; it.text=texts[i];
+                Item it; it.kind=Item::Kind::Checkbox; it.text=texts[i];
                 auto found = m_checked.find(texts[i]);
                 it.checked = (found != m_checked.end()) ? found->second : (i == 0);
                 if (horizontal) it.rect={x + i*180, y, x+360, y+20};
@@ -1299,7 +1299,7 @@ private:
             bool horizontal = contentW >= 360;
             const wchar_t* texts[] = {L"选项1", L"选项2"};
             for (int i = 0; i < 2; i++) {
-                Item it; it.kind=Item::Radio; it.text=texts[i];
+                Item it; it.kind=Item::Kind::Radio; it.text=texts[i];
                 auto found = m_checked.find(texts[i]);
                 it.checked = (found != m_checked.end()) ? found->second : (i == 0);
                 if (horizontal) it.rect={x + i*180, y, x+360, y+20};
@@ -1313,7 +1313,7 @@ private:
         {
             const wchar_t* labels[] = {L"关闭", L"开启", L"禁用"};
             for (int i = 0; i < 3; i++) {
-                Item it; it.kind=Item::ToggleSwitch; it.text=labels[i];
+                Item it; it.kind=Item::Kind::ToggleSwitch; it.text=labels[i];
                 it.disabled = (i==2);
                 it.toggled = (i==1);
                 it.rect={x, y, x+contentW, y+28};
@@ -1326,7 +1326,7 @@ private:
         {
             const wchar_t* labels[] = {L"正常", L"禁用"};
             for (int i = 0; i < 2; i++) {
-                Item it; it.kind=Item::TextField; it.text=labels[i];
+                Item it; it.kind=Item::Kind::TextField; it.text=labels[i];
                 it.disabled = (i==1);
                 it.placeholder = L"请输入内容";
                 it.rect={x, y, x+contentW, y+32};
@@ -1339,7 +1339,7 @@ private:
         {
             const wchar_t* labels[] = {L"正常", L"禁用"};
             for (int i = 0; i < 2; i++) {
-                Item it; it.kind=Item::Segmented; it.text=labels[i];
+                Item it; it.kind=Item::Kind::Segmented; it.text=labels[i];
                 it.disabled = (i==1);
                 it.segmentedSelected = 1;
                 it.rect={x, y, x+contentW, y+32};
@@ -1352,7 +1352,7 @@ private:
         {
             const wchar_t* labels[] = {L"正常", L"禁用"};
             for (int i = 0; i < 2; i++) {
-                Item it; it.kind=Item::ComboBox; it.text=labels[i];
+                Item it; it.kind=Item::Kind::ComboBox; it.text=labels[i];
                 it.disabled = (i==1);
                 it.rect={x, y, x+contentW, y+32};
                 m_items.push_back(it);
@@ -1364,7 +1364,7 @@ private:
         {
             const wchar_t* labels[] = {L"正常", L"选中", L"禁用"};
             for (int i = 0; i < 3; i++) {
-                Item it; it.kind=Item::Tag; it.text=labels[i];
+                Item it; it.kind=Item::Kind::Tag; it.text=labels[i];
                 it.disabled = (i==2);
                 it.tagSelected = (i==1);
                 it.rect={x, y, x+200, y+28};
@@ -1377,7 +1377,7 @@ private:
         {
             const wchar_t* labels[] = {L"3星", L"5星", L"禁用"};
             for (int i = 0; i < 3; i++) {
-                Item it; it.kind=Item::Rating; it.text=labels[i];
+                Item it; it.kind=Item::Kind::Rating; it.text=labels[i];
                 it.disabled = (i==2);
                 it.rating = (i==0)?3:5;
                 it.rect={x, y, x+contentW, y+32};
@@ -1390,7 +1390,7 @@ private:
         {
             const wchar_t* labels[] = {L"正常", L"禁用"};
             for (int i = 0; i < 2; i++) {
-                Item it; it.kind=Item::Stepper; it.text=labels[i];
+                Item it; it.kind=Item::Kind::Stepper; it.text=labels[i];
                 it.disabled = (i==1);
                 it.stepperValue = 5;
                 it.rect={x, y, x+contentW, y+36};
@@ -1403,7 +1403,7 @@ private:
         {
             const wchar_t* labels[] = {L"50%", L"禁用"};
             for (int i = 0; i < 2; i++) {
-                Item it; it.kind=Item::ProgressRing; it.text=labels[i];
+                Item it; it.kind=Item::Kind::ProgressRing; it.text=labels[i];
                 it.disabled = (i==1);
                 it.progress = 0.5f;
                 it.rect={x, y, x+contentW, y+28};
@@ -1414,7 +1414,7 @@ private:
 
         if (sec(L"Badge"))
         {
-            Item it; it.kind=Item::Badge; it.text=L"9";
+            Item it; it.kind=Item::Kind::Badge; it.text=L"9";
             it.rect={x, y, x+80, y+28};
             m_items.push_back(it);
             y += 44;
@@ -1424,7 +1424,7 @@ private:
         {
             const wchar_t* labels[] = {L"正常", L"禁用"};
             for (int i = 0; i < 2; i++) {
-                Item it; it.kind=Item::Slider; it.text=labels[i];
+                Item it; it.kind=Item::Kind::Slider; it.text=labels[i];
                 it.disabled = (i==1);
                 it.value = 60;
                 it.rect={x, y, x+contentW, y+36};
@@ -1437,7 +1437,7 @@ private:
         {
             const wchar_t* labels[] = {L"25%", L"60%", L"禁用"};
             for (int i = 0; i < 3; i++) {
-                Item it; it.kind=Item::ProgressBar; it.text=labels[i];
+                Item it; it.kind=Item::Kind::ProgressBar; it.text=labels[i];
                 it.disabled = (i==2);
                 it.progress = (i==0)?0.25f:(i==1)?0.6f:0.6f;
                 it.rect={x, y, x+contentW, y+28};
@@ -1481,7 +1481,7 @@ private:
                 {AlertKind::Info,    L"禁用",  L"不可用状态",         true},
             };
             for (const auto& a : arr) {
-                Item it; it.kind = Item::Alert;
+                Item it; it.kind = Item::Kind::Alert;
                 it.alertKind = a.k; it.text = a.t; it.message = a.m;
                 it.disabled = a.dis;
                 it.rect = {x, y, x + contentW, y + 48};
@@ -1494,7 +1494,7 @@ private:
         {
             const wchar_t* labels[] = {L"正常", L"禁用"};
             for (int i = 0; i < 2; i++) {
-                Item it; it.kind = Item::Tabs; it.text = labels[i];
+                Item it; it.kind = Item::Kind::Tabs; it.text = labels[i];
                 it.disabled = (i == 1);
                 it.tabsSelected = 1;
                 it.rect = {x, y, x + contentW, y + 36};
@@ -1507,7 +1507,7 @@ private:
         {
             const wchar_t* labels[] = {L"A", L"UI", L"禁"};
             for (int i = 0; i < 3; i++) {
-                Item it; it.kind = Item::Avatar; it.text = labels[i];
+                Item it; it.kind = Item::Kind::Avatar; it.text = labels[i];
                 it.disabled = (i == 2);
                 it.rect = {x + i * 60, y, x + i * 60 + 40, y + 40};
                 m_items.push_back(it);
@@ -1517,7 +1517,7 @@ private:
 
         if (sec(L"Skeleton"))
         {
-            Item it; it.kind = Item::Skeleton; it.lines = 3;
+            Item it; it.kind = Item::Kind::Skeleton; it.lines = 3;
             it.rect = {x, y, x + contentW, y + 72};
             m_items.push_back(it);
             y += 88;
@@ -1529,7 +1529,7 @@ private:
                                ? Mx().rowH : 0;
             const int h = titleH + Mx().rowH
                         + (int)m_table.rows.size() * Mx().rowH + 2;
-            Item it; it.kind = Item::Table;
+            Item it; it.kind = Item::Kind::Table;
             it.rect = {x, y, x + contentW, y + h};
             m_items.push_back(it);
             y += h + 24;
@@ -1538,7 +1538,7 @@ private:
         if (sec(L"List"))
         {
             const int h = (int)m_list.items.size() * ListRowHeight(m_list, Mx()) + 2;
-            Item it; it.kind = Item::List;
+            Item it; it.kind = Item::Kind::List;
             it.rect = {x, y, x + contentW, y + h};
             m_items.push_back(it);
             y += h + 24;
@@ -1548,7 +1548,7 @@ private:
         {
             const int rows = (int)TreeVisibleNodes(m_tree).size();
             const int h = rows * TreeRowHeight(Mx()) + 2;
-            Item it; it.kind = Item::Tree;
+            Item it; it.kind = Item::Kind::Tree;
             it.rect = {x, y, x + contentW, y + h};
             m_items.push_back(it);
             y += h + 24;
@@ -1556,7 +1556,7 @@ private:
 
         if (sec(L"Breadcrumb"))
         {
-            Item it; it.kind = Item::Breadcrumb;
+            Item it; it.kind = Item::Kind::Breadcrumb;
             it.rect = {x, y, x + contentW, y + 36};
             m_items.push_back(it);
             y += 52;
@@ -1564,7 +1564,7 @@ private:
 
         if (sec(L"Pagination"))
         {
-            Item it; it.kind = Item::Pagination;
+            Item it; it.kind = Item::Kind::Pagination;
             it.rect = {x, y, x + contentW, y + 40};
             m_items.push_back(it);
             y += 56;
@@ -1573,7 +1573,7 @@ private:
         if (sec(L"Toast"))
         {
             for (int i = 0; i < (int)m_toasts.size(); ++i) {
-                Item it; it.kind = Item::Toast; it.value = i;
+                Item it; it.kind = Item::Kind::Toast; it.value = i;
                 it.rect = {x, y, x + contentW, y + 52};
                 m_items.push_back(it);
                 y += 62;
@@ -1584,13 +1584,13 @@ private:
         {
             const wchar_t* labels[] = {L"Tooltip", L"Dropdown", L"Modal"};
             for (int i = 0; i < 3; ++i) {
-                Item it; it.kind = Item::OverlayTrigger; it.value = i;
+                Item it; it.kind = Item::Kind::OverlayTrigger; it.value = i;
                 it.text = labels[i];
                 it.rect = {x + i * 150, y, x + i * 150 + 140, y + 32};
                 m_items.push_back(it);
             }
             y += 44;
-            Item hint; hint.kind = Item::OverlayHint;
+            Item hint; hint.kind = Item::Kind::OverlayHint;
             hint.text = L"Tab / Shift+Tab 遍历焦点 · Enter / Space 激活 · Esc 关闭 · 点击外部关闭非模态层";
             hint.rect = {x, y, x + contentW, y + 24};
             m_items.push_back(hint);
@@ -1602,7 +1602,7 @@ private:
         for (int i = 0; i < extragallery::Count(); ++i) {
             const auto& d = extragallery::Defs()[static_cast<size_t>(i)];
             if (!sec(d.label)) continue;         // 搜索过滤：整块跳过
-            Item it; it.kind = Item::Extra; it.ext = i;
+            Item it; it.kind = Item::Kind::Extra; it.ext = i;
             it.rect = {x, y, x + contentW, y + d.height};
             m_items.push_back(it);
             y += d.height + 20;
@@ -1615,8 +1615,8 @@ private:
         for (size_t i = 0; i < m_items.size(); ++i) {
             const Item& it = m_items[i];
             const bool focusable =
-                it.kind == Item::OverlayTrigger || it.kind == Item::Button ||
-                it.kind == Item::Checkbox || it.kind == Item::ToggleSwitch;
+                it.kind == Item::Kind::OverlayTrigger || it.kind == Item::Kind::Button ||
+                it.kind == Item::Kind::Checkbox || it.kind == Item::Kind::ToggleSwitch;
             if (!focusable || it.disabled) continue;
             FocusEntry e;
             e.id = kFocusPageBase + (int)pageEntries.size();
@@ -1714,7 +1714,7 @@ private:
             if (msg==WM_MOUSEMOVE) {
                 if (it.hover!=h){it.hover=h;d=true;}
             }
-            if (it.kind==Item::Extra && msg==WM_LBUTTONDOWN && h && it.ext>=0) {
+            if (it.kind==Item::Kind::Extra && msg==WM_LBUTTONDOWN && h && it.ext>=0) {
                 std::wstring status;
                 // 注意：给 extra 扩展传客户区坐标，与 Paint 中 DrawExtraControl
                 // 收到的 rc（client 空间）同空间；p = pt - (m_content - m_scroll)
@@ -1726,10 +1726,10 @@ private:
                 markLocal(it.rect);
                 continue;
             }
-            if (it.kind==Item::Button) {
+            if (it.kind==Item::Kind::Button) {
                 if (msg==WM_LBUTTONDOWN && h){it.pressed=true;d=true;}
                 if (msg==WM_LBUTTONUP){it.pressed=false;d=true;}
-            } else if (it.kind==Item::OverlayTrigger) {
+            } else if (it.kind==Item::Kind::OverlayTrigger) {
                 if (msg==WM_LBUTTONDOWN && h) {
                     it.pressed=true;
                     OpenOverlay(it.value, Rect{it.rect.left,it.rect.top,
@@ -1737,27 +1737,27 @@ private:
                     d=true;
                 }
                 if (msg==WM_LBUTTONUP){it.pressed=false;d=true;}
-            } else if (it.kind==Item::Checkbox || it.kind==Item::Radio) {
+            } else if (it.kind==Item::Kind::Checkbox || it.kind==Item::Kind::Radio) {
                 if (msg==WM_LBUTTONDOWN && h) {
-                    if (it.kind==Item::Checkbox) {
+                    if (it.kind==Item::Kind::Checkbox) {
                         it.checked=!it.checked;
                     } else {
-                        for(auto& x:m_items) if(x.kind==Item::Radio) x.checked=false;
+                        for(auto& x:m_items) if(x.kind==Item::Kind::Radio) x.checked=false;
                         it.checked=true;
                     }
                     m_checked[it.text] = it.checked;
-                    if (it.kind==Item::Radio) {
+                    if (it.kind==Item::Kind::Radio) {
                         for (auto& x : m_items)
-                            if (x.kind == Item::Radio) m_checked[x.text] = x.checked;
+                            if (x.kind == Item::Kind::Radio) m_checked[x.text] = x.checked;
                     }
                     d=true;
                 }
-            } else if (it.kind==Item::ToggleSwitch) {
+            } else if (it.kind==Item::Kind::ToggleSwitch) {
                 if (msg==WM_LBUTTONDOWN && h && !it.disabled) {
                     it.toggled = !it.toggled;
                     d=true;
                 }
-            } else if (it.kind==Item::Slider) {
+            } else if (it.kind==Item::Kind::Slider) {
                 if (msg==WM_LBUTTONDOWN && h && !it.disabled) {
                     int w = it.rect.right - it.rect.left;
                     if (w > 0) {
@@ -1768,7 +1768,7 @@ private:
                         d=true;
                     }
                 }
-            } else if (it.kind==Item::Segmented) {
+            } else if (it.kind==Item::Kind::Segmented) {
                 if (msg==WM_LBUTTONDOWN && h && !it.disabled) {
                     int w = it.rect.right - it.rect.left;
                     if (w > 0) {
@@ -1780,12 +1780,12 @@ private:
                         d=true;
                     }
                 }
-            } else if (it.kind==Item::Tag) {
+            } else if (it.kind==Item::Kind::Tag) {
                 if (msg==WM_LBUTTONDOWN && h && !it.disabled) {
                     it.tagSelected = !it.tagSelected;
                     d=true;
                 }
-            } else if (it.kind==Item::Rating) {
+            } else if (it.kind==Item::Kind::Rating) {
                 if (msg==WM_LBUTTONDOWN && h && !it.disabled) {
                     int w = it.rect.right - it.rect.left;
                     if (w > 0) {
@@ -1797,7 +1797,7 @@ private:
                         d=true;
                     }
                 }
-            } else if (it.kind==Item::Stepper) {
+            } else if (it.kind==Item::Kind::Stepper) {
                 if (msg==WM_LBUTTONDOWN && h && !it.disabled) {
                     int btnW = it.rect.bottom - it.rect.top;
                     int leftEdge = it.rect.left;
@@ -1810,7 +1810,7 @@ private:
                         d=true;
                     }
                 }
-            } else if (it.kind==Item::Tabs) {
+            } else if (it.kind==Item::Kind::Tabs) {
                 if (msg==WM_LBUTTONDOWN && h && !it.disabled) {
                     int w = it.rect.right - it.rect.left;
                     if (w > 0) {
@@ -1822,7 +1822,7 @@ private:
                         d=true;
                     }
                 }
-            } else if (it.kind==Item::Table) {
+            } else if (it.kind==Item::Kind::Table) {
                 if (msg==WM_LBUTTONDOWN && h) {
                     Rect rc{it.rect.left,it.rect.top,it.rect.right,it.rect.bottom};
                     const int row = TableRowAt(rc, m_table, Mx(), Point{p.x,p.y});
@@ -1855,7 +1855,7 @@ private:
                         d=true;
                     }
                 }
-            } else if (it.kind==Item::List) {
+            } else if (it.kind==Item::Kind::List) {
                 if (msg==WM_LBUTTONDOWN && h) {
                     Rect rc{it.rect.left,it.rect.top,it.rect.right,it.rect.bottom};
                     const int row = ListRowAt(rc, m_list, Mx(), Point{p.x,p.y});
@@ -1865,7 +1865,7 @@ private:
                         d=true;
                     }
                 }
-            } else if (it.kind==Item::Tree) {
+            } else if (it.kind==Item::Kind::Tree) {
                 if (msg==WM_LBUTTONDOWN && h) {
                     Rect rc{it.rect.left,it.rect.top,it.rect.right,it.rect.bottom};
                     Point hit{p.x,p.y};
@@ -1887,7 +1887,7 @@ private:
                         }
                     }
                 }
-            } else if (it.kind==Item::Breadcrumb) {
+            } else if (it.kind==Item::Kind::Breadcrumb) {
                 if (msg==WM_LBUTTONDOWN && h) {
                     Rect rc{it.rect.left,it.rect.top,it.rect.right,it.rect.bottom};
                     const int idx = BreadcrumbHit(rc, m_crumb, Mx(), Point{p.x,p.y});
@@ -1897,7 +1897,7 @@ private:
                         d=true;
                     }
                 }
-            } else if (it.kind==Item::Pagination) {
+            } else if (it.kind==Item::Kind::Pagination) {
                 if (msg==WM_LBUTTONDOWN && h) {
                     Rect rc{it.rect.left,it.rect.top,it.rect.right,it.rect.bottom};
                     const int code = PaginationHit(rc, m_pager, Mx(), Point{p.x,p.y});
@@ -1912,7 +1912,7 @@ private:
                         d=true;
                     }
                 }
-            } else if (it.kind==Item::Toast) {
+            } else if (it.kind==Item::Kind::Toast) {
                 if (msg==WM_LBUTTONDOWN && h) {
                     const int idx = it.value;
                     if (idx >= 0 && idx < (int)m_toasts.size()) {

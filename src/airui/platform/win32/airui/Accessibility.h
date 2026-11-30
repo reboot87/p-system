@@ -27,46 +27,46 @@ namespace a11y {
 
 // 角色映射：Widget 类型 -> 无障碍角色 id。
 // 数值与原生无障碍桥的编号保持一致（跨后端稳定），因此不要随意重排。
-enum Role {
-    ROLE_UNKNOWN      = 0,
-    ROLE_BUTTON       = 0x2C,
-    ROLE_TEXTBOX      = 0x2E,
-    ROLE_LISTBOX      = 0x21,
-    ROLE_LISTITEM     = 0x22,
-    ROLE_COMBOBOX     = 0x2F,
-    ROLE_SLIDER       = 0x30,
-    ROLE_PROGRESSBAR  = 0x32,
-    ROLE_STATUSBAR    = 0x33,
-    ROLE_MENU         = 0x0C,
-    ROLE_MENUITEM     = 0x0D,
-    ROLE_TOOLBAR      = 0x10,
-    ROLE_TAB          = 0x26,
-    ROLE_TABPANEL     = 0x27,
-    ROLE_DIALOG       = 0x12,
-    ROLE_ALERT        = 0x08,
-    ROLE_TOOLTIP      = 0x0E,
-    ROLE_GROUP        = 0x15,
-    ROLE_PANE         = 0x16,
-    ROLE_WINDOW       = 0x09,
+enum class Role : unsigned {
+    Unknown     = 0,
+    Button      = 0x2C,
+    TextBox     = 0x2E,
+    ListBox     = 0x21,
+    ListItem    = 0x22,
+    ComboBox    = 0x2F,
+    Slider      = 0x30,
+    ProgressBar = 0x32,
+    StatusBar   = 0x33,
+    Menu        = 0x0C,
+    MenuItem    = 0x0D,
+    Toolbar     = 0x10,
+    Tab         = 0x26,
+    TabPanel    = 0x27,
+    Dialog      = 0x12,
+    Alert       = 0x08,
+    Tooltip     = 0x0E,
+    Group       = 0x15,
+    Pane        = 0x16,
+    Window      = 0x09,
 };
 
-// 状态标志
-enum State {
-    STATE_UNAVAILABLE   = 0x00000001, // 禁用
-    STATE_SELECTED      = 0x00000002,
-    STATE_FOCUSED       = 0x00000004,
-    STATE_PRESSED       = 0x00000008,
-    STATE_CHECKED       = 0x00000010,
-    STATE_MIXED         = 0x00000020, // 三态
-    STATE_READONLY      = 0x00000040,
-    STATE_HOTTRACKED    = 0x00000080, // hover
-    STATE_DEFAULT       = 0x00000100,
-    STATE_EXPANDED      = 0x00000200,
-    STATE_COLLAPSED     = 0x00000400,
-    STATE_BUSY          = 0x00000800,
-    STATE_INVISIBLE     = 0x00001000,
-    STATE_OFFSCREEN     = 0x00002000,
-    STATE_HASPOPUP      = 0x00004000,
+// 状态标志（按位组合，与原生无障碍状态位对齐）
+enum class State : unsigned {
+    Unavailable = 0x00000001, // 禁用
+    Selected    = 0x00000002,
+    Focused     = 0x00000004,
+    Pressed     = 0x00000008,
+    Checked     = 0x00000010,
+    Mixed       = 0x00000020, // 三态
+    ReadOnly    = 0x00000040,
+    HotTracked  = 0x00000080, // hover
+    Default     = 0x00000100,
+    Expanded    = 0x00000200,
+    Collapsed   = 0x00000400,
+    Busy        = 0x00000800,
+    Invisible   = 0x00001000,
+    Offscreen   = 0x00002000,
+    HasPopup    = 0x00004000,
 };
 
 // 为控件设置无障碍属性（在 CreateNative 后调用）
@@ -95,7 +95,7 @@ MessageResult HandleGetObjectIfAnnotated(WindowHandle hwnd, MessageWParam wParam
 void ForgetWindow(WindowHandle hwnd);
 
 // 批量为标准控件启用无障碍
-void EnableForWidget(Widget* w, const std::wstring& name = L"", Role role = ROLE_UNKNOWN);
+void EnableForWidget(Widget* w, const std::wstring& name = L"", Role role = Role::Unknown);
 
 // 实时区域：屏幕阅读器自动朗读变化的文本
 class LiveRegion {

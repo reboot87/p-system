@@ -76,7 +76,7 @@ void Canvas::PopClip()
 void Canvas::Fill(const Rect& rc, Color color)
 {
     if (s_recorder) {
-        DrawCall dc; dc.type = DrawCall::Fill; dc.rect = rc; dc.color = color;
+        DrawCall dc; dc.type = DrawCall::Type::Fill; dc.rect = rc; dc.color = color;
         s_recorder->push_back(dc);
     }
     Painter().FillRect(rc, color);
@@ -85,7 +85,7 @@ void Canvas::Fill(const Rect& rc, Color color)
 void Canvas::FillRound(const Rect& rc, Color color, int radius)
 {
     if (s_recorder) {
-        DrawCall dc; dc.type = DrawCall::FillRound; dc.rect = rc; dc.color = color; dc.radius = radius;
+        DrawCall dc; dc.type = DrawCall::Type::FillRound; dc.rect = rc; dc.color = color; dc.radius = radius;
         s_recorder->push_back(dc);
     }
     Painter().FillRound(rc, radius, color);
@@ -94,7 +94,7 @@ void Canvas::FillRound(const Rect& rc, Color color, int radius)
 void Canvas::Stroke(const Rect& rc, Color color, int radius, int width)
 {
     if (s_recorder) {
-        DrawCall dc; dc.type = DrawCall::Stroke; dc.rect = rc; dc.color = color; dc.radius = radius; dc.width = width;
+        DrawCall dc; dc.type = DrawCall::Type::Stroke; dc.rect = rc; dc.color = color; dc.radius = radius; dc.width = width;
         s_recorder->push_back(dc);
     }
     IPainter& p = Painter();
@@ -105,7 +105,7 @@ void Canvas::Stroke(const Rect& rc, Color color, int radius, int width)
 void Canvas::StrokeDashed(const Rect& rc, Color color, int radius)
 {
     if (s_recorder) {
-        DrawCall dc; dc.type = DrawCall::StrokeDashed; dc.rect = rc; dc.color = color; dc.radius = radius;
+        DrawCall dc; dc.type = DrawCall::Type::StrokeDashed; dc.rect = rc; dc.color = color; dc.radius = radius;
         s_recorder->push_back(dc);
     }
     // dash=4 is the legacy rhythm the frame router sends. The HAL call
@@ -118,7 +118,7 @@ void Canvas::StrokeDashed(const Rect& rc, Color color, int radius)
 void Canvas::HLine(int x1, int x2, int y, Color color)
 {
     if (s_recorder) {
-        DrawCall dc; dc.type = DrawCall::HLine; dc.rect = {x1, y, x2, y+1}; dc.color = color;
+        DrawCall dc; dc.type = DrawCall::Type::HLine; dc.rect = {x1, y, x2, y+1}; dc.color = color;
         s_recorder->push_back(dc);
     }
     Painter().HLine(x1, x2, y, color);
@@ -127,7 +127,7 @@ void Canvas::HLine(int x1, int x2, int y, Color color)
 void Canvas::HLineDashed(int x1, int x2, int y, Color color)
 {
     if (s_recorder) {
-        DrawCall dc; dc.type = DrawCall::HLineDashed; dc.rect = {x1, y, x2, y+1}; dc.color = color;
+        DrawCall dc; dc.type = DrawCall::Type::HLineDashed; dc.rect = {x1, y, x2, y+1}; dc.color = color;
         s_recorder->push_back(dc);
     }
     Painter().HLineDashed(x1, x2, y, color);
@@ -136,7 +136,7 @@ void Canvas::HLineDashed(int x1, int x2, int y, Color color)
 void Canvas::VLine(int x, int y1, int y2, Color color)
 {
     if (s_recorder) {
-        DrawCall dc; dc.type = DrawCall::VLine; dc.rect = {x, y1, x+1, y2}; dc.color = color;
+        DrawCall dc; dc.type = DrawCall::Type::VLine; dc.rect = {x, y1, x+1, y2}; dc.color = color;
         s_recorder->push_back(dc);
     }
     Painter().VLine(x, y1, y2, color);
@@ -146,7 +146,7 @@ void Canvas::Dot(int cx, int cy, int diameter, Color color)
 {
     if (s_recorder) {
         RECT rc = {cx - diameter/2, cy - diameter/2, cx + diameter/2, cy + diameter/2};
-        DrawCall dc; dc.type = DrawCall::Dot; dc.rect = ToRect(rc); dc.color = color;
+        DrawCall dc; dc.type = DrawCall::Type::Dot; dc.rect = ToRect(rc); dc.color = color;
         s_recorder->push_back(dc);
     }
     Painter().Dot(cx, cy, diameter, color);
@@ -157,7 +157,7 @@ void Canvas::ProgressBar(const Rect& rc, int pct, Color track,
                          Color colorHot)
 {
     if (s_recorder) {
-        DrawCall dc; dc.type = DrawCall::ProgressBar; dc.rect = rc; dc.color = track; dc.color2 = colorNormal; dc.color3 = colorWarn;
+        DrawCall dc; dc.type = DrawCall::Type::ProgressBar; dc.rect = rc; dc.color = track; dc.color2 = colorNormal; dc.color3 = colorWarn;
         s_recorder->push_back(dc);
     }
     Painter().ProgressBar(rc, pct, track, colorNormal, colorWarn, colorHot);
@@ -168,7 +168,7 @@ void Canvas::Text(const Rect& rc, const std::wstring& s, FontRole role,
                   Color color, TextFormat format)
 {
     if (s_recorder) {
-        DrawCall dc; dc.type = DrawCall::Text; dc.rect = rc; dc.text = s; dc.color = color; dc.fontRole = role; dc.format = format;
+        DrawCall dc; dc.type = DrawCall::Type::Text; dc.rect = rc; dc.text = s; dc.color = color; dc.fontRole = role; dc.format = format;
         s_recorder->push_back(dc);
     }
     Painter().Text(rc, s.c_str(), s.size(), role, color, format);
@@ -181,7 +181,7 @@ void Canvas::TextRow(const Rect& rc, const std::wstring& s, FontRole role,
                      Color color, TextFormat extra)
 {
     if (s_recorder) {
-        DrawCall dc; dc.type = DrawCall::TextRow; dc.rect = rc; dc.text = s; dc.color = color; dc.fontRole = role;
+        DrawCall dc; dc.type = DrawCall::Type::TextRow; dc.rect = rc; dc.text = s; dc.color = color; dc.fontRole = role;
         s_recorder->push_back(dc);
     }
     Painter().Text(rc, s.c_str(), s.size(), role, color,
@@ -193,7 +193,7 @@ void Canvas::TextRowRight(const Rect& rc, const std::wstring& s, FontRole role,
                           Color color, TextFormat extra)
 {
     if (s_recorder) {
-        DrawCall dc; dc.type = DrawCall::TextRowRight; dc.rect = rc; dc.text = s; dc.color = color; dc.fontRole = role;
+        DrawCall dc; dc.type = DrawCall::Type::TextRowRight; dc.rect = rc; dc.text = s; dc.color = color; dc.fontRole = role;
         s_recorder->push_back(dc);
     }
     Painter().Text(rc, s.c_str(), s.size(), role, color,
@@ -205,7 +205,7 @@ void Canvas::TextRowCenter(const Rect& rc, const std::wstring& s, FontRole role,
                            Color color, TextFormat extra)
 {
     if (s_recorder) {
-        DrawCall dc; dc.type = DrawCall::TextRowCenter; dc.rect = rc; dc.text = s; dc.color = color; dc.fontRole = role;
+        DrawCall dc; dc.type = DrawCall::Type::TextRowCenter; dc.rect = rc; dc.text = s; dc.color = color; dc.fontRole = role;
         s_recorder->push_back(dc);
     }
     Painter().Text(rc, s.c_str(), s.size(), role, color,
@@ -217,7 +217,7 @@ void Canvas::TextBlock(const Rect& rc, const std::wstring& s, FontRole role,
                        Color color, TextFormat extra)
 {
     if (s_recorder) {
-        DrawCall dc; dc.type = DrawCall::TextBlock; dc.rect = rc; dc.text = s; dc.color = color; dc.fontRole = role;
+        DrawCall dc; dc.type = DrawCall::Type::TextBlock; dc.rect = rc; dc.text = s; dc.color = color; dc.fontRole = role;
         s_recorder->push_back(dc);
     }
     // Not IPainter::TextBlock: that one adds dt::NoPrefix and drops the
@@ -243,7 +243,7 @@ int Canvas::Tag(int x, int y, const std::wstring& s, FontRole role,
 {
     if (s_recorder) {
         RECT rc = {x, y, x+100, y+height}; // approx
-        DrawCall dc; dc.type = DrawCall::Tag; dc.rect = ToRect(rc); dc.text = s; dc.color = bg; dc.color2 = tx; dc.fontRole = role;
+        DrawCall dc; dc.type = DrawCall::Type::Tag; dc.rect = ToRect(rc); dc.text = s; dc.color = bg; dc.color2 = tx; dc.fontRole = role;
         s_recorder->push_back(dc);
     }
     // Same geometry the gfx::Tag helper used: 8px side padding, 2px
@@ -262,7 +262,7 @@ void Canvas::PillRight(int rightX, int y, const std::wstring& s, FontRole role,
                        Color bg, Color tx, int height)
 {
     if (s_recorder) {
-        DrawCall dc; dc.type = DrawCall::PillRight; dc.text = s; dc.color = bg; dc.color2 = tx; dc.fontRole = role;
+        DrawCall dc; dc.type = DrawCall::Type::PillRight; dc.text = s; dc.color = bg; dc.color2 = tx; dc.fontRole = role;
         s_recorder->push_back(dc);
     }
     IPainter& p = Painter();
@@ -279,7 +279,7 @@ void Canvas::StatusTag(int rightX, int centerY, const std::wstring& s,
                        Color tx, Color dot, int height)
 {
     if (s_recorder) {
-        DrawCall dc; dc.type = DrawCall::StatusTag; dc.text = s; dc.color = bg; dc.color2 = border; dc.color3 = tx; dc.fontRole = role;
+        DrawCall dc; dc.type = DrawCall::Type::StatusTag; dc.text = s; dc.color = bg; dc.color2 = border; dc.color3 = tx; dc.fontRole = role;
         s_recorder->push_back(dc);
     }
     // Drawing lives in core now; suppress the low-level recorder while
@@ -301,7 +301,7 @@ void Canvas::KbdChip(int rightX, int centerY, const std::wstring& key,
                      const std::wstring& label)
 {
     if (s_recorder) {
-        DrawCall dc; dc.type = DrawCall::KbdChip; dc.text = key + L":" + label;
+        DrawCall dc; dc.type = DrawCall::Type::KbdChip; dc.text = key + L":" + label;
         s_recorder->push_back(dc);
     }
     KbdChipState st;
@@ -329,7 +329,7 @@ void Canvas::IconTile(const Rect& rc, const wchar_t* glyph, FontRole role,
                       Color bg, Color tx, int radius)
 {
     if (s_recorder) {
-        DrawCall dc; dc.type = DrawCall::IconTile; dc.rect = rc; dc.color = bg; dc.color2 = tx; dc.radius = radius;
+        DrawCall dc; dc.type = DrawCall::Type::IconTile; dc.rect = rc; dc.color = bg; dc.color2 = tx; dc.radius = radius;
         s_recorder->push_back(dc);
     }
     IPainter& p = Painter();
@@ -341,7 +341,7 @@ void Canvas::IconTile(const Rect& rc, const wchar_t* glyph, FontRole role,
 void Canvas::EmptyState(const Rect& rc, const air::ui::EmptyState& state)
 {
     if (s_recorder) {
-        DrawCall dc; dc.type = DrawCall::EmptyState; dc.rect = rc;
+        DrawCall dc; dc.type = DrawCall::Type::EmptyState; dc.rect = rc;
         s_recorder->push_back(dc);
     }
     EmptyViewState st;
@@ -358,7 +358,7 @@ void Canvas::EmptyState(const Rect& rc, const air::ui::EmptyState& state)
 void Canvas::Pagination(const Rect& rc, const air::ui::PaginationState& state)
 {
     if (s_recorder) {
-        DrawCall dc; dc.type = DrawCall::Pagination; dc.rect = rc;
+        DrawCall dc; dc.type = DrawCall::Type::Pagination; dc.rect = rc;
         s_recorder->push_back(dc);
     }
     CanvasPainter painter(*this);
@@ -384,7 +384,7 @@ void Canvas::Button(const Rect& rc, const std::wstring& text, BtnStyle style,
                     bool hover, bool pressed, bool disabled)
 {
     if (s_recorder) {
-        DrawCall dc; dc.type = DrawCall::Button; dc.rect = rc; dc.text = text; dc.btnStyle = style; dc.hover = hover; dc.pressed = pressed; dc.disabled = disabled;
+        DrawCall dc; dc.type = DrawCall::Type::Button; dc.rect = rc; dc.text = text; dc.btnStyle = style; dc.hover = hover; dc.pressed = pressed; dc.disabled = disabled;
         s_recorder->push_back(dc);
     }
 

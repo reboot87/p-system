@@ -28,7 +28,7 @@ int main() {
     // 2. 验证特定组件配置 (第一个卡片)
     bool card0_ok = false;
     for (const auto& layout : layouts) {
-        if (layout.type == gallery::ComponentLayout::CARD_TYPE) {
+        if (layout.type == gallery::ComponentLayout::Type::Card) {
             // 查找第一个卡片 (在布局中应是第4个元素，索引为3)
             if (layout.cardConfig.title == L"剪贴板监控") {
                 if (layout.cardConfig.number == L"1,286" && layout.cardConfig.disabled == false) {

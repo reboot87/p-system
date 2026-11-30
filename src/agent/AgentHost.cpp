@@ -22,11 +22,12 @@ static const wchar_t* kSvcWndClass = L"AireRecordAgentSvcWnd";
 static const int      kHotkeyId    = 1;          // Ctrl+Shift+V
 static const UINT     WM_TRAYICON  = WM_APP + 1;
 
-enum TrayCmd {
-    CMD_OPEN_UI   = 100,
-    CMD_AUTOSTART = 101,
-    CMD_EXIT      = 102,
-};
+// 托盘菜单命令 ID：TrackPopupMenu 返回整数，AppendMenuW 收 UINT_PTR。
+namespace {
+constexpr UINT kCmdOpenUi    = 100;
+constexpr UINT kCmdAutostart = 101;
+constexpr UINT kCmdExit      = 102;
+} // namespace
 
 namespace arecord
 {
@@ -296,11 +297,11 @@ void AgentHost::ShowTrayMenu()
     POINT pt;
     GetCursorPos(&pt);
     HMENU menu = CreatePopupMenu();
-    AppendMenuW(menu, MF_STRING, CMD_OPEN_UI, L"打开主界面");
+    AppendMenuW(menu, MF_STRING, kCmdOpenUi, L"打开主界面");
     AppendMenuW(menu, MF_STRING | (IsServiceInstalled() ? MF_CHECKED : 0),
-                CMD_AUTOSTART, L"随系统自动启动（系统服务）");
+                kCmdAutostart, L"随系统自动启动（系统服务）");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, CMD_EXIT, L"退出");
+    AppendMenuW(menu, MF_STRING, kCmdExit, L"退出");
 
     // TrackPopupMenu 前必须前置窗口，否则菜单不消失
     SetForegroundWindow(m_hwnd);
@@ -311,8 +312,8 @@ void AgentHost::ShowTrayMenu()
     DestroyMenu(menu);
 
     switch (cmd) {
-    case CMD_OPEN_UI: ToggleUiWindow(); break;
-    case CMD_AUTOSTART: {
+    case kCmdOpenUi: ToggleUiWindow(); break;
+    case kCmdAutostart: {
         bool on = IsServiceInstalled();
         int ret = (int)ShellExecuteW(nullptr, L"runas", m_serviceExe.c_str(),
                                      (!on) ? L"-install" : L"-uninstall",
@@ -323,7 +324,7 @@ void AgentHost::ShowTrayMenu()
         }
         break;
     }
-    case CMD_EXIT:
+    case kCmdExit:
         // 用户主动退出：写一次性标记，让 Session 0 服务知道本会话是主动
         // 退出（而非崩溃），从而不再自动拉起本会话的 UI。
         machine::Set(L"runtime", L"agent_stopped", L"1");

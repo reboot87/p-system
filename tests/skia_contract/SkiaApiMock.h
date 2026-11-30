@@ -124,7 +124,7 @@ public:
 // The backend's font setup uses the TCHAR/TEXT model so the same code
 // compiles in both ANSI (LOGFONTA) and Unicode (LOGFONTW) Windows builds.
 // Provide minimal stand-ins when the real <windows.h> is absent.
-typedef wchar_t TCHAR;
+using TCHAR = wchar_t;
 #define TEXT(x) L##x
 struct LOGFONT {
     long          lfHeight = 0;

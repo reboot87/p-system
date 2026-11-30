@@ -15,7 +15,7 @@
 //     // 验证绘制调用
 //     auto calls = shell.CaptureDrawCalls();
 //     ASSERT_EQ(calls.size(), 5);
-//     ASSERT_TRUE(calls[0].type == DrawCall::FillRound);
+//     ASSERT_TRUE(calls[0].type == DrawCall::Type::FillRound);
 // ============================================================
 #include <windows.h>
 #include <vector>
@@ -43,7 +43,7 @@ public:
     // 重写所有虚函数记录调用
 #define OVERRIDE_DRAW(name, typeEnum) \
     void name##_override(auto&&... args) { \
-        m_calls.push_back({DrawCall::typeEnum}); \
+        m_calls.push_back({DrawCall::Type::typeEnum}); \
         auto& c = m_calls.back(); \
         Record_##name(c, std::forward<decltype(args)>(args)...); \
     }

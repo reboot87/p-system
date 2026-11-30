@@ -50,7 +50,7 @@ int main() {
     }
     std::wcout << L"Exported to " << path << L"\n";
     // Simple regression assertion: first call is Fill
-    if (calls[0].type != DrawCall::Fill) {
+    if (calls[0].type != DrawCall::Type::Fill) {
         std::wcerr << L"First draw call type mismatch\n";
         return 1;
     }

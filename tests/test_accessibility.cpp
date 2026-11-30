@@ -106,9 +106,9 @@ int main()
 
     // ---- 2. 标注后：WM_GETOBJECT 给出 AirUI IAccessible，属性可读回 ----
     a11y::SetAccessibleName(w, L"保存");
-    a11y::SetAccessibleRole(w, a11y::ROLE_BUTTON);
+    a11y::SetAccessibleRole(w, a11y::Role::Button);
     a11y::SetAccessibleDescription(w, L"主操作按钮");
-    a11y::SetAccessibleState(w, a11y::STATE_FOCUSED, true);
+    a11y::SetAccessibleState(w, a11y::State::Focused, true);
     a11y::SetAccessibleValue(w, L"42", L"0", L"100");
 
     const LRESULT lres = SendMessageW(w, WM_GETOBJECT, 0, OBJID_CLIENT);
@@ -144,8 +144,8 @@ int main()
     VARIANT role;
     VariantInit(&role);
     if (FAILED(acc->get_accRole(self, &role)) || role.vt != VT_I4 ||
-        role.lVal != a11y::ROLE_BUTTON)
-        failures += Fail("get_accRole != ROLE_BUTTON");
+        role.lVal != static_cast<long>(a11y::Role::Button))
+        failures += Fail("get_accRole != Role::Button");
     VariantClear(&role);
 
     VARIANT st;

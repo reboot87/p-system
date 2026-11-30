@@ -10,7 +10,7 @@ namespace ui {
 // 绘制调用记录（用于断言）
 struct DrawCall
 {
-    enum Type {
+    enum class Type {
         None,
         Fill,
         FillRound,
@@ -34,7 +34,7 @@ struct DrawCall
         VLine,
         Dot,
         Pagination
-    } type = None;
+    } type = Type::None;
 
     Rect rect = {};
     std::wstring text;
@@ -62,7 +62,7 @@ struct DrawCall
     std::wstring ToString() const {
         wchar_t buf[512];
         std::swprintf(buf, L"DrawCall[type=%d, rect=(%d,%d,%d,%d), color=%06X, text='%s']",
-            type, rect.left, rect.top, rect.right, rect.bottom, color, text.c_str());
+            static_cast<int>(type), rect.left, rect.top, rect.right, rect.bottom, color, text.c_str());
         return buf;
     }
 };
