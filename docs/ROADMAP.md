@@ -840,3 +840,12 @@
   - **测试**：`test_collector_host` 新增第 7/8 节——ui 宿主只装载含 `ui` 的插件、`service-only` 被记为不可用且原因包含上下文、lazy 不实例化、`ToolCatalog` 的组名 / 标签 / 模式 / 命令透传；以及「无 toast 时 `tool-hello` 被拒、补上 toast 后可用并进入目录」。
   - **日志归一**：注册表 / 装载器自带 `[tool] `，插件自己的 `log()` 没有；App 的日志钩子按前缀判断补 `[tool] `，避免出现 `[tool] [tool]` 双前缀。
   - **实测**：x64 全量 Release `BUILD=0`、`ctest` **34/34**；x86 `airecord` + `test_collector_host` + `test_tool_registry` 编译并 PASS；`airui_skia_mock_syntax` / `airui_skia_winport_syntax` x64 与 x86 均退出 0；`check-core-clean` PASSED（57 文件 / 0 引用）；`check-public-headers-clean` PASSED（45 受检 / 0 豁免 / 228 文件 / 0 平台引用）。真机把 `AIRUI_TOOL_DLL` 指向含 `tool-hello.dll` + `tool-beacon.dll` 的临时目录，`airecord.exe --no-service --hidden` 的 `client.log` 出现 `[tool] ui plugins loaded=1`、`[tool] ui nav items=1`，beacon 记为 `available=0`（未声明 ui 上下文）。
+
+- **2026-12-01（跟进二十六）：修「机器配置」页卡片被裁——瀑布分栏 + 页面滚动**
+  - **现象**：用户报告「机器配置界面显示有问题」。实测 `build\Release\airecord.exe --no-service --no-activate`（客户端 1064x764，`Metrics::ForDpi` 为 96 DPI），内容区 `224,58–1048,724`、可视高 666。旧的「左右交替」分栏把 9 张卡按 1/3/5/7/9 压进左列，左列最后一张卡本就超出内容区，第 9 张「功能模块（插件注册）」更是整张落在可视区外——页面既没有滚动条，也不响应滚轮。x=230 的白色连续段实测为 `62-243 / 262-443 / 462-591 / 610-735`，再往下是状态栏；第 9 张卡只在 `755-763` 露出一条白边，等于直接画到了状态栏上。
+  - **修法一（分栏）**：`ConfigPage::OnPaint` 改为瀑布式分栏——每张卡放进当前较矮的一列（本机左列 4 卡、右列 5 卡）；左列底部 768、右列底部 812，两列差 44 px，而不是把一列硬压到 830。
+  - **修法二（滚动）**：页面绘制加 `PushClip(content)` / `PopClip`，卡片按 `m_scroll` 整体上移；新增 `ConfigPage::OnMouseWheel` / `ClampScroll` / `DrawScrollBar`，`OnLayout` 与 `OnPaint` 记录 `m_viewH`、`m_contentH` 并在尺寸变化后夹紧滚动位置。卡片区总高 752、滚动行程 86；滚动条画在内容区右侧外边距（`content.right + 4`，宽 4 px），不压卡片也不吃内容宽度。
+  - **框架钩子**：`IPage` 新增 `virtual bool OnMouseWheel(int delta, Point pt)`（默认 `false`，`pt` 为内容区相对坐标），`Shell::HandleMessage` 增加 `WM_MOUSEWHEEL` 分支——`lParam` 是屏幕坐标，先 `ScreenToClient`，指针不在 `m_content` 内就 `break` 交回系统；页面吃下滚轮才重绘内容并 `return 0`，不吃就走默认处理。因此不会给其它页面/子控件带来行为变化。
+  - **实测（像素级）**：滚动到底后，左列「快捷键」卡底部 679、右列「功能模块」卡底部 723（内容区底 724），状态栏区域（y≥737）保持原样；滚轮回顶后与初始帧逐 4 px 采样仅差 15 个像素（来自 2 秒一次的系统信息定时刷新），说明滚动无残留、布局可复现。
+  - **门禁**：x64 全量 Release `BUILD=0`、`ctest` **34/34**（含 `test_app_smoke`）；x86 `airecord` + `airui_textbox_lab` 退出 0；`airui_skia_mock_syntax` / `airui_skia_winport_syntax` 退出 0；`check-core-clean` PASSED（57 文件 / 0 引用）；`check-public-headers-clean` PASSED（45 受检 / 0 豁免 / 228 文件 / 0 平台引用）——`Page.h` 是受检入口之一，新增注释不含平台词。
+  - **边界**：滚轮步长固定 60px/格，没有惯性、没有拖动滚动条、没有键盘 PageUp/PageDown；`m_scroll` 在切走页面后保留（不回到顶部）。其它页面要滚动时复用同一个 `IPage::OnMouseWheel` 钩子。

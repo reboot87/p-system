@@ -675,6 +675,27 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   目标 x64/x86 退出 0；core-clean PASSED（57/0）、公共头 PASSED
   （45 受检 / 0 豁免 / 228 文件 / 0 平台引用）；真机日志
   `[tool] ui plugins loaded=1`、`[tool] ui nav items=1`，service-only 被拒。
+- 批次 28（2026-12-01，跟进二十六）：修「机器配置」页卡片被裁。
+  旧的「左右交替」分栏把 9 张卡按 1/3/5/7/9 压进左列，左列底部 768、
+  右列 812（内容区可视高只有 666：客户端 1064x764、96 DPI），第 9 张
+  「功能模块（插件注册）」整张落在可视区外，页面又不响应滚轮；x=230 的
+  白色连续段实测 `62-243 / 262-443 / 462-591 / 610-735`，第 9 张卡只在
+  `755-763` 露出一条白边，等于画到了状态栏上。`ConfigPage::OnPaint` 改为
+  **瀑布式分栏**（每张卡进当前较矮的一列，本机左 4 卡 / 右 5 卡，底部差
+  44 px）并加 `PushClip(content)` / `PopClip`，卡片按 `m_scroll` 上移；新增
+  `OnMouseWheel` / `ClampScroll` / `DrawScrollBar`（滚动条画在内容区右侧
+  外边距，4 px 宽），`OnLayout` / `OnPaint` 记录 `m_viewH` / `m_contentH`；
+  卡片区总高 752、滚动行程 86。
+  框架侧 `IPage` 新增 `virtual bool OnMouseWheel(int delta, Point pt)`
+  （默认 `false`，`pt` 内容区相对），`Shell::HandleMessage` 增加
+  `WM_MOUSEWHEEL` 分支：`lParam` 先 `ScreenToClient`，指针不在 `m_content`
+  就 `break`，页面吃下才重绘并 `return 0`，不吃仍走默认处理——其它页面与
+  子控件行为不变。**实测**：滚动到底后左列「快捷键」卡底部 679、右列
+  「功能模块」卡底部 723（内容区底 724），状态栏（y≥737）无覆盖；回顶后
+  与初始帧逐 4 px 采样只差 15 像素（2 s 系统信息定时刷新所致）。x64 全量
+  `BUILD=0`、`ctest` 34/34、x86 `airecord` + `airui_textbox_lab`、两个
+  Skia 语法目标退出 0；core-clean 57/0、公共头 45/228 PASSED（`Page.h`
+  是受检入口）。
 - 平台层剥离（§ 5）**公开头阶段已全部完成**：批次 1~6 落地——`types.h` 的
   static_assert + 平台中立别名（含 `vkey::*` / `mb::*` / `dt::*`）、4 个头
   清零签名（Responsive/ThemeJson/DrawCall/Accessibility/Fonts）、15 个 Win32
