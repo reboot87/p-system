@@ -168,7 +168,7 @@ void CollectorPluginHost::Scan(const std::wstring& target, std::size_t& loaded)
 std::size_t CollectorPluginHost::Start()
 {
     if (m_running) return 0;
-    if (!m_loader) m_loader.reset(new ToolLoader(m_registry));
+    if (!m_loader) m_loader = std::make_unique<ToolLoader>(m_registry);
 
     m_registry.Clear();
     m_registry.SetLog([this](const std::string& line) { LogLine(line); });

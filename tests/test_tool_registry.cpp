@@ -284,7 +284,8 @@ int main()
         commands.commands = { "toggle", "clear" };
         registry.Register(commands);
 
-        const std::vector<ToolNavGroup> groups = BuildToolNav(registry);
+        const ToolCatalog catalog(registry);
+        const std::vector<ToolNavGroup>& groups = catalog.Groups();
         Check(groups.size() == 3, "nav groups exclude service-only and failed entries");
 
         if (groups.size() == 3) {
@@ -306,23 +307,30 @@ int main()
                   groups[0].items[1].commands[0] == "toggle",
                   "command keys pass through unchanged");
 
-            Check(FindToolDescriptor(groups, "nav.a") != nullptr, "find returns a hit");
-            Check(FindToolDescriptor(groups, "nav.c") == nullptr,
+            Check(catalog.Find("nav.a") != nullptr, "find returns a hit");
+            Check(catalog.Find("nav.c") == nullptr,
                   "skipped tool is not findable");
-            Check(FindToolDescriptor(groups, "nav.d") == nullptr,
+            Check(catalog.Find("nav.d") == nullptr,
                   "service-only tool is not findable");
         }
 
         // 确定性：同一注册表重建一次，结果逐项相同。
-        const std::vector<ToolNavGroup> again = BuildToolNav(registry);
-        bool same = again.size() == groups.size();
+        ToolCatalog again(registry);
+        const std::vector<ToolNavGroup>& rebuilt = again.Groups();
+        bool same = rebuilt.size() == groups.size();
         for (std::size_t i = 0; same && i < groups.size(); ++i) {
-            same = again[i].title == groups[i].title &&
-                   again[i].items.size() == groups[i].items.size();
+            same = rebuilt[i].title == groups[i].title &&
+                   rebuilt[i].items.size() == groups[i].items.size();
             for (std::size_t k = 0; same && k < groups[i].items.size(); ++k)
-                same = again[i].items[k].id == groups[i].items[k].id;
+                same = rebuilt[i].items[k].id == groups[i].items[k].id;
         }
         Check(same, "nav projection is deterministic");
+
+        // Rebuild 走同一份实现：清空后再填回，快照仍一致。
+        ToolCatalog reused;
+        Check(reused.Empty(), "a default catalog starts empty");
+        reused.Rebuild(registry);
+        Check(reused.Groups().size() == groups.size(), "Rebuild fills the snapshot");
     }
 
     if (g_failures == 0) {

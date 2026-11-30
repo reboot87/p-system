@@ -581,7 +581,7 @@ static HWND NextTabStop(HWND from, bool forward)
     if (!parent) return nullptr;
     HWND h = GetNextDlgTabItem(parent, from, forward ? FALSE : TRUE);
     if (h && h != from) return h;
-    // 原生行为到头不回绕（返回 NULL）；键盘导航需要环形循环：
+    // 原生行为到头不回绕（返回空指针）；键盘导航需要环形循环：
     // hCtl=null 时 fPrevious=FALSE 取第一个 tabstop、TRUE 取最后一个。
     h = GetNextDlgTabItem(parent, nullptr, forward ? FALSE : TRUE);
     if (!h || h == from) return nullptr;   // 只有一个 tabstop：不重复聚焦

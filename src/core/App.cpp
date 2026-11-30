@@ -101,16 +101,17 @@ void App::ReconnectProbe(air::ui::WindowHandle hwndHandle, bool wasOffline)
 void App::RefreshWorker(air::ui::WindowHandle hwndHandle, std::wstring filter)
 {
     const HWND hwnd = reinterpret_cast<HWND>(hwndHandle);
-    RefreshResult* out = new RefreshResult;
+    auto out = std::make_unique<RefreshResult>();
     out->stats    = FetchStats(m_ipc, out->svcState, out->svcText);  // Request(STATS)
     if (m_clips)
         out->entries = m_clips->FetchEntries(filter, &out->ok);      // Request(LIST)
 
     m_refreshing.store(false);   // 释放防抖锁：本次刷新完成，允许下一次
 
-    if (m_shuttingDown.load() || !hwnd) { delete out; return; }       // 退出中：不投递
-    if (!PostMessage(hwnd, WM_APP + 6, 0, reinterpret_cast<LPARAM>(out)))
-        delete out;               // PostMessage 失败（窗口已销毁）：必须回收
+    if (m_shuttingDown.load() || !hwnd) return;                      // 退出中：不投递
+    if (!PostMessage(hwnd, WM_APP + 6, 0, reinterpret_cast<LPARAM>(out.get())))
+        return;                   // PostMessage 失败（窗口已销毁）：unique_ptr 回收
+    out.release();                // 所有权移交给 UI 线程（WM_APP+6 接收端）
 }
 
 // ============================================================
@@ -433,7 +434,7 @@ int App::Run(air::ui::InstanceHandle hInstance)
             if (msg == WM_APP + 6) {
                 // 后台线程把 RefreshResult 堆分配后投递回来；UI 线程在此统一
                 // 写入 m_stats / m_svcState / m_svcText / m_entries（唯一写者），
-                // 再应用界面。PostMessage 失败时后台已 delete out（lParam 为 0）。
+                // 再应用界面。PostMessage 失败时消息未投递，lParam 为 0。
                 std::unique_ptr<RefreshResult> r(reinterpret_cast<RefreshResult*>(lParam));
                 if (r) {
                     m_stats    = r->stats;

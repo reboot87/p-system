@@ -5,7 +5,7 @@
 //
 // 注册表记录的是发现结果（含失败项、后台项、双上下文），导航只该看到
 // 其中一小部分：声明了 nav.label 的前台工具。把这条过滤与排序规则放在
-// core 侧，是因为它必须与平台无关——Linux/macOS 的单元测试和未来的
+// 这里，是因为它必须与平台无关——Linux/macOS 的单元测试和未来的
 // 管理页/导航共用同一份实现，避免"测试通过、界面顺序却不同"。
 //
 // 规则（与 docs/toolbox-plugin-plan.md v1.0 一致）：
@@ -40,16 +40,33 @@ struct ToolDescriptor
 
 struct ToolNavGroup
 {
-    std::string              title;   // 空串 = 未分组
+    std::string                 title;   // 空串 = 未分组
     std::vector<ToolDescriptor> items;
 };
 
-// 由注册表的 ui 条目生成导航分组。纯函数、无副作用，输入不变则输出稳定。
-std::vector<ToolNavGroup> BuildToolNav(const ToolRegistry& registry);
+// 导航投影对象：持有从注册表派生出的分组快照，行为（重建 / 查找）
+// 内聚在类里，而不是散落的自由函数。
+//
+// 快照语义是有意的：导航在一次扫描结束后才重建，UI 线程读 Groups()
+// 期间不会因为后台再注册而看到半个目录。
+class ToolCatalog
+{
+public:
+    ToolCatalog() = default;
+    explicit ToolCatalog(const ToolRegistry& registry) { Rebuild(registry); }
 
-// 组内查找（命中返回指针，否则 nullptr）。管理页与命令分发用。
-const ToolDescriptor* FindToolDescriptor(const std::vector<ToolNavGroup>& groups,
-                                         const std::string& id);
+    // 从注册表重建快照。输入不变时输出逐项稳定。
+    void Rebuild(const ToolRegistry& registry);
+
+    const std::vector<ToolNavGroup>& Groups() const { return m_groups; }
+    bool Empty() const { return m_groups.empty(); }
+
+    // 命中返回指向内部条目的指针（生命周期同本对象），否则 nullptr。
+    const ToolDescriptor* Find(const std::string& id) const;
+
+private:
+    std::vector<ToolNavGroup> m_groups;
+};
 
 } // namespace toolbox
 } // namespace arecord

@@ -724,7 +724,7 @@ std::unique_ptr<LayoutNode> BuildNode(const JValue& v, InflateError& err, int de
         }
     }
 
-    std::unique_ptr<LayoutNode> node(new LayoutNode(type));
+    std::unique_ptr<LayoutNode> node = std::make_unique<LayoutNode>(type);
 
     if (const JValue* id = v.Get("id")) {
         if (id->kind != JValue::Kind::String) return FailNode(*id, "'id' must be a string", err);

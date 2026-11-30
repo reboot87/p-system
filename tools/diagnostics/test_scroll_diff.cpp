@@ -6,7 +6,7 @@
 static BYTE* LoadFrame(const char* path, int* W, int* H)
 {
     FILE* f = fopen(path, "rb");
-    if (!f) return NULL;
+    if (!f) return nullptr;
     BITMAPFILEHEADER fh; BITMAPINFOHEADER ih;
     fread(&fh, 1, sizeof(fh), f);
     fread(&ih, 1, sizeof(ih), f);
@@ -22,7 +22,7 @@ int main(int argc, char** argv)
 {
     const char* tag = argc > 1 ? argv[1] : "new";
     int W = 0, H = 0, prevW = 0, prevH = 0;
-    BYTE* prev = NULL;
+    BYTE* prev = nullptr;
     double sum = 0; int pairs = 0;
     for (int i = 0; i < 18; ++i) {
         char p[160];

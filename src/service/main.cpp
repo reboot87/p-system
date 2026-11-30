@@ -124,7 +124,7 @@ static void NotifyUi(bool ok, const wchar_t* title, const wchar_t* message)
                         SMTO_ABORTIFHUNG, 1000, &ignored);
 }
 
-// 把文本写入本线程剪贴板（COPY 命令用；OpenClipboard(NULL) 即本线程）。
+// 把文本写入本线程剪贴板（COPY 命令用；OpenClipboard(nullptr) 即本线程）。
 static bool SetClipboardTextSvc(const std::wstring& text)
 {
     if (!OpenClipboard(nullptr)) return false;

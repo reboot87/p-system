@@ -176,7 +176,7 @@ struct SkiaFrame::Impl
         // The target HDC (when there is one) is handed to the painter so
         // text can be calibrated against GDI's own metrics once. An
         // off-screen frame falls back to the screen DC.
-        painter.reset(new SkiaPainter(canvas, nativeDc));
+        painter = std::make_unique<SkiaPainter>(canvas, nativeDc);
     }
 
 #ifdef _WIN32
@@ -275,7 +275,7 @@ struct SkiaFrame::Impl
 // ------------------------------------------------------------
 #ifdef _WIN32
 SkiaFrame::SkiaFrame(void* nativeSurface, const Rect& bounds)
-    : m(new Impl(bounds.Width(), bounds.Height(), nativeSurface))
+    : m(std::make_unique<Impl>(bounds.Width(), bounds.Height(), nativeSurface))
 {
     if (m->canvas) m->Attach(static_cast<HDC>(nativeSurface), bounds);
 }
@@ -450,7 +450,7 @@ private:
 #endif
 
 SkiaFrame::SkiaFrame(int width, int height)
-    : m(new Impl(width, height)) {}
+    : m(std::make_unique<Impl>(width, height)) {}
 
 SkiaFrame::~SkiaFrame()
 {
@@ -531,12 +531,12 @@ std::unique_ptr<IPainter> CreateSkiaBackend(void* nativeSurface, const Rect& bou
 {
     SkiaFrame* frame = AcquireSkiaFrame(nativeSurface, bounds);
     if (!frame) return nullptr;
-    return std::unique_ptr<IPainter>(new PooledFrame(frame));
+    return std::make_unique<PooledFrame>(frame);
 }
 #else
 std::unique_ptr<IPainter> CreateSkiaBackend(int width, int height)
 {
-    return std::unique_ptr<IPainter>(new SkiaFrame(width, height));
+    return std::make_unique<SkiaFrame>(width, height);
 }
 #endif
 

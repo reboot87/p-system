@@ -313,7 +313,7 @@ bool ToolLoader::Load(const std::wstring& dllPath, AiruiContext context, std::st
         return false;
     }
 
-    std::unique_ptr<LoadedModule> loaded(new LoadedModule());
+    std::unique_ptr<LoadedModule> loaded = std::make_unique<LoadedModule>();
     loaded->path    = dllPath;
     loaded->id      = manifest.id;
     loaded->context = context;

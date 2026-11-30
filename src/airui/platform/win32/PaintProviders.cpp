@@ -220,8 +220,7 @@ public:
     {
         // A null surface yields a no-op painter (headless fallback);
         // GdiPainter guards every call on a null device context.
-        return std::unique_ptr<IPainter>(
-            new GdiPainter(static_cast<HDC>(target.surface)));
+        return std::make_unique<GdiPainter>(static_cast<HDC>(target.surface));
     }
 };
 
@@ -255,8 +254,8 @@ public:
         if (target.surface)
             return CreateSkiaBackend(static_cast<HDC>(target.surface),
                                      target.bounds);
-        return std::unique_ptr<IPainter>(
-            new SkiaFrame(target.bounds.Width(), target.bounds.Height()));
+        return std::make_unique<SkiaFrame>(target.bounds.Width(),
+                                           target.bounds.Height());
     }
 };
 #endif

@@ -51,7 +51,7 @@ static int AnalyzeFrame(HWND w)
 
 int main(void)
 {
-    HWND w = FindWindowW(L"AireRecordWnd", NULL);
+    HWND w = FindWindowW(L"AireRecordWnd", nullptr);
     if (!w) { printf("FAIL: no AireRecordWnd\n"); return 1; }
     printf("window found, maximized=%d\n", (int)IsZoomed(w));
 

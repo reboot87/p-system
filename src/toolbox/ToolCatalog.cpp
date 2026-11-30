@@ -1,6 +1,7 @@
 #include "toolbox/ToolCatalog.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace arecord {
 namespace toolbox {
@@ -23,7 +24,7 @@ bool LessGroup(const ToolNavGroup& a, const ToolNavGroup& b)
 
 } // namespace
 
-std::vector<ToolNavGroup> BuildToolNav(const ToolRegistry& registry)
+void ToolCatalog::Rebuild(const ToolRegistry& registry)
 {
     std::vector<ToolNavGroup> groups;
 
@@ -46,10 +47,9 @@ std::vector<ToolNavGroup> BuildToolNav(const ToolRegistry& registry)
                                         return g.title == item.group;
                                     });
         if (groupIt == groups.end()) {
-            ToolNavGroup group;
-            group.title = item.group;
-            groups.push_back(std::move(group));
+            groups.push_back(ToolNavGroup{});
             groupIt = groups.end() - 1;
+            groupIt->title = item.group;
         }
         groupIt->items.push_back(std::move(item));
     }
@@ -58,13 +58,12 @@ std::vector<ToolNavGroup> BuildToolNav(const ToolRegistry& registry)
         std::sort(group.items.begin(), group.items.end(), LessItem);
     std::sort(groups.begin(), groups.end(), LessGroup);
 
-    return groups;
+    m_groups = std::move(groups);
 }
 
-const ToolDescriptor* FindToolDescriptor(const std::vector<ToolNavGroup>& groups,
-                                         const std::string& id)
+const ToolDescriptor* ToolCatalog::Find(const std::string& id) const
 {
-    for (const ToolNavGroup& group : groups) {
+    for (const ToolNavGroup& group : m_groups) {
         for (const ToolDescriptor& item : group.items) {
             if (item.id == id) return &item;
         }

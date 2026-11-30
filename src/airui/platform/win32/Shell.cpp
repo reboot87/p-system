@@ -1837,7 +1837,7 @@ void Shell::SetSidebarWidth(int width)
 
 void Shell::SetBreakpoints(std::vector<Breakpoint> bps)
 {
-    if (!m_responsive) m_responsive.reset(new ResponsiveManager(this));
+    if (!m_responsive) m_responsive = std::make_unique<ResponsiveManager>(this);
     m_responsive->SetBreakpoints(std::move(bps));
 }
 
@@ -1855,7 +1855,7 @@ void Shell::Tick(uint64_t now)
 
 ::air::ui::ToastManager& Shell::ToastManager()
 {
-    if (!m_toastMgr) m_toastMgr.reset(new ::air::ui::ToastManager());
+    if (!m_toastMgr) m_toastMgr = std::make_unique<::air::ui::ToastManager>();
     // 浮层绘制要用外壳当前的字体，位置要跟着外壳的客户区走。
     m_toastMgr->m_owner = m_hwnd;
     m_toastMgr->m_fonts = &m_fonts;

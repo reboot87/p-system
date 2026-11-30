@@ -9,7 +9,7 @@ static int ScreenBlackPct(HWND w)
     RECT rc; GetWindowRect(w, &rc);
     int W = rc.right - rc.left, H = rc.bottom - rc.top;
     if (W <= 0 || H <= 0) return -1;
-    HDC sdc = GetDC(NULL);
+    HDC sdc = GetDC(nullptr);
     HDC mem = CreateCompatibleDC(sdc);
     HBITMAP bmp = CreateCompatibleBitmap(sdc, W, H);
     HGDIOBJ old = SelectObject(mem, bmp);
@@ -32,13 +32,13 @@ static int ScreenBlackPct(HWND w)
         }
     }
     free(bits);
-    SelectObject(mem, old); DeleteObject(bmp); DeleteDC(mem); ReleaseDC(NULL, sdc);
+    SelectObject(mem, old); DeleteObject(bmp); DeleteDC(mem); ReleaseDC(nullptr, sdc);
     return total ? black * 100 / total : -1;
 }
 
 int main(void)
 {
-    HWND w = FindWindowW(L"AireRecordWnd", NULL);
+    HWND w = FindWindowW(L"AireRecordWnd", nullptr);
     if (!w) { printf("no window\n"); return 1; }
 
     // 先铺一层已知内容（切到总览页），等待稳定

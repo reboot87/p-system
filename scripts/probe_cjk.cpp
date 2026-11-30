@@ -26,7 +26,7 @@ int main(int argc, char** argv)
     }
     printf("family=%ls\n", family);
     SetProcessDPIAware();
-    HDC screen = GetDC(NULL);
+    HDC screen = GetDC(nullptr);
     HDC dc = CreateCompatibleDC(screen);
     printf("screen dpi=%d logpx=%d\n", GetDeviceCaps(screen, LOGPIXELSY),
            GetDeviceCaps(screen, LOGPIXELSY));
@@ -66,6 +66,6 @@ int main(int argc, char** argv)
     }
     }
     DeleteDC(dc);
-    ReleaseDC(NULL, screen);
+    ReleaseDC(nullptr, screen);
     return 0;
 }

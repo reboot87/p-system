@@ -6,7 +6,7 @@ static void Shot(HWND w, const char* path)
 {
     RECT rc; GetWindowRect(w, &rc);
     int W = rc.right-rc.left, H = rc.bottom-rc.top;
-    HDC sdc = GetDC(NULL);
+    HDC sdc = GetDC(nullptr);
     HDC mem = CreateCompatibleDC(sdc);
     HBITMAP bmp = CreateCompatibleBitmap(sdc, W, H);
     HGDIOBJ old = SelectObject(mem, bmp);
@@ -24,12 +24,12 @@ static void Shot(HWND w, const char* path)
     FILE* f = fopen(path, "wb");
     if (f) { fwrite(&fh,1,sizeof(fh),f); fwrite(&bi.h,1,sizeof(bi.h),f); fwrite(bits,1,rowBytes*H,f); fclose(f); }
     free(bits);
-    SelectObject(mem, old); DeleteObject(bmp); DeleteDC(mem); ReleaseDC(NULL, sdc);
+    SelectObject(mem, old); DeleteObject(bmp); DeleteDC(mem); ReleaseDC(nullptr, sdc);
     printf("shot %s\n", path);
 }
 int main(void)
 {
-    HWND w = FindWindowW(L"AireRecordWnd", NULL);
+    HWND w = FindWindowW(L"AireRecordWnd", nullptr);
     if (!w) { printf("no window\n"); return 1; }
     PostMessageW(w, WM_SYSCOMMAND, SC_MAXIMIZE, 0);
     for (int i = 0; i < 10; ++i) {

@@ -1465,7 +1465,7 @@ private:
                 cc.title = L"卡片"; cc.desc = L"示例"; cc.number = L"42"; cc.unit = L"个";
                 cc.badge.text = L"正常"; cc.badge.ok = true; cc.linkText = L"更多";
                 cc.icon.glyph = L"\xE8C8"; cc.icon.size = 32;
-                m_cards.emplace_back(new Card(cc));
+                m_cards.emplace_back(std::make_unique<Card>(cc));
             }
             y = cy + rows * 162 + 10;
         }
@@ -2017,7 +2017,7 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR,int) {
     opt.width=900; opt.height=650; opt.sidebar=false; opt.statusBar=false;
     Shell shell;
     if (!shell.Create(inst,opt)) return 1;
-    shell.AddPage(1,std::unique_ptr<IPage>(new GalleryPage()));
+    shell.AddPage(1,std::make_unique<GalleryPage>());
     shell.SwitchPage(1);
     return shell.RunMessageLoop();
 }

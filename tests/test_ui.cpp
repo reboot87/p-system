@@ -57,7 +57,7 @@ static bool ClassMatches(const wchar_t* actual, const wchar_t* want)
 
 static int ListCount(HWND w)
 {
-    HWND list = NULL;
+    HWND list = nullptr;
     EnumChildWindows(w, [](HWND h, LPARAM lp) -> BOOL {
         wchar_t cls[64]; GetClassNameW(h, cls, 64);
         if (ClassMatches(cls, L"ListBox")) { *(HWND*)lp = h; return FALSE; }
@@ -272,7 +272,7 @@ int main(void)
 {
     g_log = stdout;
 
-    HWND w = FindWindowW(L"AireRecordWnd", NULL);
+    HWND w = FindWindowW(L"AireRecordWnd", nullptr);
     if (!w) {
         Log("FAIL: no AireRecordWnd — enumerating top-level windows:");
         EnumWindows([](HWND h, LPARAM) -> BOOL {
@@ -301,7 +301,7 @@ int main(void)
     Log(cnt > 0 ? "PASS: list count = %d" : "WARN: list count = %d", cnt);
 
     // 搜索框文本（占位提示读不到是正常的，读真实文本）
-    HWND search = NULL;
+    HWND search = nullptr;
     EnumChildWindows(w, [](HWND h, LPARAM lp) -> BOOL {
         wchar_t cls[64]; GetClassNameW(h, cls, 64);
         int id = GetDlgCtrlID(h);

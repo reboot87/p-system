@@ -32,7 +32,7 @@ IPainter& Canvas::Gdi()
     // Created on first use so a frame-backed paint (Skia) never pays for
     // it. GfxPainter forwards to gfx::*, which keeps the native pixels
     // byte-identical to the pre-HAL Canvas.
-    if (!m_gdi) m_gdi.reset(new GfxPainter(m_dc, m_fonts));
+    if (!m_gdi) m_gdi = std::make_unique<GfxPainter>(m_dc, m_fonts);
     return *m_gdi;
 }
 

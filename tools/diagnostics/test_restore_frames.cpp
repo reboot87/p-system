@@ -32,7 +32,7 @@ static void Shot(HWND w, const char* path)
 
 int main(void)
 {
-    HWND w = FindWindowW(L"AireRecordWnd", NULL);
+    HWND w = FindWindowW(L"AireRecordWnd", nullptr);
     if (!w) { printf("no window\n"); return 1; }
     if (!IsZoomed(w)) { PostMessageW(w, WM_SYSCOMMAND, SC_MAXIMIZE, 0); Sleep(1200); }
     PostMessageW(w, WM_SYSCOMMAND, SC_RESTORE, 0);
