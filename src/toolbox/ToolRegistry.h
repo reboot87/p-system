@@ -37,6 +37,12 @@ struct ToolEntry
     bool          available    = false;
     std::string   lastError;                // 不可用时的可读原因
 
+    // manifest 的 nav 段原样带出来：导航投影（ToolCatalog）只读这里，
+    // 不再回头去解析一遍清单。navLabel 为空表示插件没有要求导航项。
+    std::string   navGroup;
+    std::string   navLabel;
+    int           navOrder     = 0;
+
     std::vector<std::string> commands;
 };
 

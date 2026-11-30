@@ -609,6 +609,7 @@ endif()
 # airecordd can link it later without pulling any airui UI library in.
 # ------------------------------------------------------------
 add_library(airui-toolbox STATIC
+    src/toolbox/ToolCatalog.cpp
     src/toolbox/ToolManifest.cpp
     src/toolbox/ToolRegistry.cpp
 )

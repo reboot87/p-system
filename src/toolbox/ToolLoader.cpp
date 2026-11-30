@@ -339,6 +339,9 @@ bool ToolLoader::Load(const std::wstring& dllPath, AiruiContext context, std::st
     entry.declaredMode = decl->mode;
     entry.actualMode   = decl->mode;
     entry.requiredCaps = decl->requiredCaps;
+    entry.navGroup     = manifest.navGroup;
+    entry.navLabel     = manifest.navLabel;
+    entry.navOrder     = manifest.navOrder;
     entry.commands     = manifest.commands;
     entry.available    = true;
     m_registry.Register(entry);

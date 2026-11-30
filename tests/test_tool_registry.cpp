@@ -6,6 +6,7 @@
 // 因此这里不 include 任何平台头，Windows / Linux / macOS 都跑同一份断言。
 // ============================================================
 #include "pluginapi/airui_tool_abi.h"
+#include "toolbox/ToolCatalog.h"
 #include "toolbox/ToolManifest.h"
 #include "toolbox/ToolRegistry.h"
 
@@ -247,6 +248,81 @@ int main()
 
         registry.Clear();
         Check(registry.Count() == 0, "Clear empties the registry");
+    }
+
+    // ---- 导航投影：只收 ui + available + 显式 nav.label，排序稳定 ----
+    {
+        ToolRegistry registry;
+
+        auto add = [&registry](const char* id, AiruiContext context, bool available,
+                               const char* group, const char* label, int order,
+                               AiruiLoadMode mode = AIRUI_LOAD_LAZY) {
+            ToolEntry entry;
+            entry.id = id;
+            entry.name = id;          // name 不是导航 opt-in
+            entry.context = context;
+            entry.available = available;
+            entry.declaredMode = mode;
+            entry.actualMode = mode;
+            entry.navGroup = group;
+            entry.navLabel = label;
+            entry.navOrder = order;
+            registry.Register(entry);
+        };
+
+        add("nav.a", AIRUI_CTX_UI, true, "modules", "Alpha", 20);
+        add("nav.b", AIRUI_CTX_UI, true, "modules", "Beta", 10);
+        add("nav.c", AIRUI_CTX_UI, true, "modules", "", 15);            // 没有 nav
+        add("nav.d", AIRUI_CTX_SERVICE, true, "modules", "Svc", 1);     // 后台
+        add("nav.e", AIRUI_CTX_UI, false, "modules", "Broken", 2);      // 坏 DLL
+        add("nav.f", AIRUI_CTX_UI, true, "other", "Gamma", 10);
+        add("nav.h", AIRUI_CTX_UI, true, "other", "Aaa", 10);           // 同序按 id
+        add("nav.i", AIRUI_CTX_UI, true, "", "Ungrouped", 30, AIRUI_LOAD_BACKGROUND);
+
+        ToolEntry commands;
+        commands = *registry.Find("nav.a", AIRUI_CTX_UI);
+        commands.commands = { "toggle", "clear" };
+        registry.Register(commands);
+
+        const std::vector<ToolNavGroup> groups = BuildToolNav(registry);
+        Check(groups.size() == 3, "nav groups exclude service-only and failed entries");
+
+        if (groups.size() == 3) {
+            Check(groups[0].title == "modules", "group with the smallest order comes first");
+            Check(groups[1].title == "other", "second group by order");
+            Check(groups[2].title.empty(), "ungrouped tools land in the empty-title group");
+
+            Check(groups[0].items.size() == 2, "blank nav.label is skipped");
+            Check(groups[0].items[0].id == "nav.b" && groups[0].items[1].id == "nav.a",
+                  "items sort by order");
+
+            Check(groups[1].items.size() == 2, "same-order items stay in the group");
+            Check(groups[1].items[0].id == "nav.f" && groups[1].items[1].id == "nav.h",
+                  "same order falls back to id");
+
+            Check(groups[2].items[0].mode == AIRUI_LOAD_BACKGROUND,
+                  "descriptor carries the actual load mode");
+            Check(groups[0].items[1].commands.size() == 2 &&
+                  groups[0].items[1].commands[0] == "toggle",
+                  "command keys pass through unchanged");
+
+            Check(FindToolDescriptor(groups, "nav.a") != nullptr, "find returns a hit");
+            Check(FindToolDescriptor(groups, "nav.c") == nullptr,
+                  "skipped tool is not findable");
+            Check(FindToolDescriptor(groups, "nav.d") == nullptr,
+                  "service-only tool is not findable");
+        }
+
+        // 确定性：同一注册表重建一次，结果逐项相同。
+        const std::vector<ToolNavGroup> again = BuildToolNav(registry);
+        bool same = again.size() == groups.size();
+        for (std::size_t i = 0; same && i < groups.size(); ++i) {
+            same = again[i].title == groups[i].title &&
+                   again[i].items.size() == groups[i].items.size();
+            for (std::size_t k = 0; same && k < groups[i].items.size(); ++k)
+                same = again[i].items[k].id == groups[i].items[k].id;
+        }
+        Check(same, "nav projection is deterministic");
     }
 
     if (g_failures == 0) {
