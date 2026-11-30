@@ -831,3 +831,12 @@
   - **测试**：`test_tool_registry` 新增 15 条断言——service-only / 失败项 / 无 label 项被排除、组序与组内序、空 group 归组、`commands` 原样透传、`actualMode` 透传、`ToolCatalog::Find` 命中与未命中、重建结果确定性。
   - **边界**：本批**不动 App 导航**，也没有前台 `ToolLoader`；`ToolCatalog` 目前只有测试调用。下一步才是「前台扫描 + 追加导航组 + 页面适配器」，届时要按 v1.0 的真机回归清单验证动态建页的重绘规则。
   - **实测**：x64 全量 Release `BUILD=0`、`ctest` **34/34**；x86 `test_tool_registry` 编译并 PASS；`check-core-clean` PASSED（57 文件 / 0 引用）；`check-public-headers-clean` PASSED（45 受检 / 0 豁免 / 228 文件 / 0 平台引用）。
+
+- **2026-12-01（跟进二十五）：工具箱 v1.0 第二刀——ui 宿主接入 App 导航**
+  - **范围**：把 `ToolCatalog` 真正接进生产代码：前台启动时扫描 ui 插件，manifest 声明了 `nav.label` 的工具出现在侧栏，「按页打开」跑通。真正的 `ToolPageAdapter`、eager/lazy/background 三时机与 HostApi UI 侧仍未做，本批只证明导航与页面注册由 manifest 驱动。
+  - **宿主泛化**：`src/toolbox/PluginHost.{h,cpp}` 由 `CollectorPluginHost` 提取而来，构造时接受 `AiruiContext`（默认 `AIRUI_CTX_SERVICE`，服务端代码与行为不变），`CollectorPluginHost` 保留为 `using` 别名。能力位仍是 `log + alloc`，`SetToast` 之后才追加 `TOAST`；因此 `tool-hello` 在没有 toast 回调时按「缺能力」被拒，测试对两条路径都做了断言。
+  - **App 接线**：`App` 持有 `unique_ptr<PluginHost>` + `ToolCatalog` + `std::vector<ToolDescriptor>`；启动时 `PluginHost(AIRUI_CTX_UI).Start()`（默认 `<exe>\plugins`，目录不存在时零 UI 变化）、`ToolCatalog::Rebuild`，再把工具分组插进「功能模块」之后、「快捷操作」之前。导航 id 从 `kToolNavBase = 2000` 起，与 `m_toolNav` 下标一一对应；`SetNavCommandHandler` 里先判 `id >= kToolNavBase`，再走原有命令 switch。工具页 id 固定 `900`，不与内置 0/1/2 撞号。
+  - **占位页**：新增 `src/pages/ToolPage.{h,cpp}`，展示工具 id / 导航分组 / 加载方式 / 可用命令，并注明页面适配在后续批次。已停在工具页再点另一个工具时，只 `Select` 更新内容并 `InvalidateTitle` / `InvalidateContent`，不重复 `SwitchPage`。
+  - **测试**：`test_collector_host` 新增第 7/8 节——ui 宿主只装载含 `ui` 的插件、`service-only` 被记为不可用且原因包含上下文、lazy 不实例化、`ToolCatalog` 的组名 / 标签 / 模式 / 命令透传；以及「无 toast 时 `tool-hello` 被拒、补上 toast 后可用并进入目录」。
+  - **日志归一**：注册表 / 装载器自带 `[tool] `，插件自己的 `log()` 没有；App 的日志钩子按前缀判断补 `[tool] `，避免出现 `[tool] [tool]` 双前缀。
+  - **实测**：x64 全量 Release `BUILD=0`、`ctest` **34/34**；x86 `airecord` + `test_collector_host` + `test_tool_registry` 编译并 PASS；`airui_skia_mock_syntax` / `airui_skia_winport_syntax` x64 与 x86 均退出 0；`check-core-clean` PASSED（57 文件 / 0 引用）；`check-public-headers-clean` PASSED（45 受检 / 0 豁免 / 228 文件 / 0 平台引用）。真机把 `AIRUI_TOOL_DLL` 指向含 `tool-hello.dll` + `tool-beacon.dll` 的临时目录，`airecord.exe --no-service --hidden` 的 `client.log` 出现 `[tool] ui plugins loaded=1`、`[tool] ui nav items=1`，beacon 记为 `available=0`（未声明 ui 上下文）。

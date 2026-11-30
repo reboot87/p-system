@@ -659,6 +659,22 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   **实测**：x64 全量 `BUILD=0`、`ctest` 34/34；两个 Skia 语法目标、
   x86 `airecord` + 受影响测试目标退出 0；core-clean 57/0、
   公共头 45/228 PASSED。
+- 批次 27（2026-12-01，跟进二十五）：工具箱 v1.0 导航接入。
+  新增通用宿主 `src/toolbox/PluginHost.{h,cpp}`（由 `CollectorPluginHost`
+  泛化，构造接受 `AiruiContext`，默认 `AIRUI_CTX_SERVICE`；
+  `CollectorPluginHost` 变为 `using` 别名，服务端与既有测试调用点不变；
+  能力位仍只有 `log + alloc`，`SetToast` 后才追加 `TOAST`）。`App` 启动时用
+  `PluginHost(AIRUI_CTX_UI)` 扫描 `<exe>\plugins`、`ToolCatalog::Rebuild`，
+  把 manifest 声明的工具分组插在「功能模块」之后、「快捷操作」之前；导航 id
+  从 `kToolNavBase = 2000` 起，点击走 `App::OpenToolPage` 打开 id `900` 的
+  通用占位页 `src/pages/ToolPage.{h,cpp}`（展示 id / group / mode /
+  commands）。已停在工具页再点另一个工具时只更新内容，不重复切页。插件
+  `log()` 没有 `[tool] ` 前缀，App 的日志钩子按前缀补齐，避免双前缀。
+  **实测**：x64 全量 `BUILD=0`、`ctest` 34/34；x86 `airecord` +
+  `test_collector_host` + `test_tool_registry` 编译并 PASS；两个 Skia 语法
+  目标 x64/x86 退出 0；core-clean PASSED（57/0）、公共头 PASSED
+  （45 受检 / 0 豁免 / 228 文件 / 0 平台引用）；真机日志
+  `[tool] ui plugins loaded=1`、`[tool] ui nav items=1`，service-only 被拒。
 - 平台层剥离（§ 5）**公开头阶段已全部完成**：批次 1~6 落地——`types.h` 的
   static_assert + 平台中立别名（含 `vkey::*` / `mb::*` / `dt::*`）、4 个头
   清零签名（Responsive/ThemeJson/DrawCall/Accessibility/Fonts）、15 个 Win32
