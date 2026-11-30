@@ -110,19 +110,28 @@
   格式化语义仍走 MSVC 宽字符 printf（`_vscwprintf` / `_vsnwprintf_s`），
   日志字段顺序与分隔符未变。
 
-### B3 生命周期与池化（低风险，需针对性测试）
+### B3 生命周期与池化（低风险，需针对性测试）— 已完成（2026-11-30）
 
-- Skia 帧池：`SkiaPlugin.cpp` / `SkiaSurface.cpp` 的裸 `new/delete frame`
-  收进一个 `FramePool` 类（`Acquire` / `Release` / 析构统一清理），
-  保持「进程内复用、不跨模块释放」的既有语义。
-- Skia 的 `static X* = new X`（进程级单例）改为函数内 `static X`，
-  或保留并在注释里写明「刻意不析构」；二选一必须先验证退出路径不崩。
-- `Controls.cpp` 的 `BtnState*` 目前挂在 `SetPropW` 上：改为
-  `std::unique_ptr<BtnState>` + `property` 只存 `get()`，或改成
-  `std::unordered_map<HWND, std::unique_ptr<BtnState>>`（二选一，
-  后者能一并消掉 `RemovePropW` 的所有权歧义）。
+- Skia 帧池：`SkiaSurface.cpp` 的 `FrameSlot[]` + 自由函数改为
+  `FramePool` 类（`Acquire` / `Release`，槽位持有 `std::unique_ptr<SkiaFrame>`）。
+  池本身是函数内 `static FramePool*`，**刻意不析构**：`SkiaFrame` 析构会
+  `Present()`，进程退出时 GDI/Skia 可能已拆解。跨 C ABI 的离屏帧仍由
+  `Release` 的兜底 `delete` 回收（宿主只拿到 C 函数表，无法传走
+  `unique_ptr`）。
+- `SkiaPainter` 构造函数里最后一处 `unique_ptr<Impl>(new Impl(...))`
+  改为 `std::make_unique`。
+- Skia 的进程级单例（`SharedFaces` / `Calibration` / `TextCache` /
+  `DashEffect`）保留 `new`，并在注释里写明「刻意不析构：静态析构会在
+  DLL 卸载期间调用已拆解的 Skia 代码」。
+- `Controls.cpp` 的 `BtnState*` 从 `SetPropW` 移到
+  `ButtonStates`（`unordered_map<HWND, unique_ptr<BtnState>>`）：
+  `AttachButton` 插入、`WM_NCDESTROY` / `DetachButton` 统一 `erase`，
+  所有权只有一个释放点。
 - **保留**：`Accessibility.cpp` 的 `delete this` 是 COM 引用计数契约；
   `App.cpp` 的 `release()` 是跨线程消息所有权移交。
+- 验收：x64 全量构建、`ctest` 34/34、x86 `airecord` +
+  `test_tool_registry` + 两个 Skia 语法目标、core-clean 57/0、
+  公共头 45/228。
 
 ### B4 模块 API 形状（按模块，先易后难）
 

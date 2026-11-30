@@ -622,6 +622,19 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   进制。格式化语义仍走 MSVC 宽字符 printf，日志字段顺序未变。
   **实测**：x64 全量 `BUILD=0`、`ctest` 34/34；x86 `airecord` +
   `test_tool_registry` 退出 0；core-clean 57/0、公共头 45/228 PASSED。
+- 批次 24（2026-11-30）：C++ 风格现代化 B3（生命周期与池化）。
+  `SkiaSurface.cpp` 的帧槽改为 `FramePool` 类（`Acquire` / `Release`，
+  槽位持 `std::unique_ptr<SkiaFrame>`），池是函数内 `static FramePool*`，
+  刻意不析构（SkiaFrame 析构会 `Present()`，退出阶段 GDI/Skia 可能已拆解）；
+  跨 C ABI 的离屏帧仍由兜底 `delete` 回收。`SkiaPainter` 构造函数最后
+  一处 `unique_ptr(new Impl)` 改 `make_unique`；`SharedFaces` /
+  `Calibration` / `TextCache` / `DashEffect` 保留进程级 `new` 并注明
+  「刻意不析构」。`Controls.cpp` 的 `BtnState` 从 `SetPropW` 改为
+  `unordered_map<HWND, unique_ptr<BtnState>>`，`Attach` 插入、
+  `WM_NCDESTROY`/`DetachButton` 统一 `erase`。
+  **实测**：x64 全量 `BUILD=0`、`ctest` 34/34；x86 `airecord` +
+  `test_tool_registry` + 两个 Skia 语法目标退出 0；core-clean 57/0、
+  公共头 45/228 PASSED。
 - 平台层剥离（§ 5）**公开头阶段已全部完成**：批次 1~6 落地——`types.h` 的
   static_assert + 平台中立别名（含 `vkey::*` / `mb::*` / `dt::*`）、4 个头
   清零签名（Responsive/ThemeJson/DrawCall/Accessibility/Fonts）、15 个 Win32
