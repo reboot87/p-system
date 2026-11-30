@@ -823,3 +823,11 @@
   - **回归测试**（`tests/test_app_smoke.cpp`）：新增 `TextBoxRgnProbe` / `InspectTextBox` / `TextBoxRegionIsRounded`，断言已布局 `AirUITextBox` 的窗口形状非空、两个对角不在形状内、上/下/右在形状内。启动参数从 `--hidden ...` 改为 `--no-activate --no-service`（`--hidden` 不显示窗口、加速键被 `IsWindowVisible` 挡住），启动后投 `WM_KEYDOWN VK_F3` 切到 ClipsPage，等布局完成再探测。`CMakeLists.txt` 为该测试补 `gdi32`。
   - **负向自检**：把 `SyncWindowRgn()` 入口改成直接 `return`，`test_app_smoke` 立刻失败并打印 `TextBox region not rounded: 320x36 kind=0 ...`；还原后 PASSED，证明这条断言能抓住回归。
   - **实测**：x64 全量 Release `BUILD=0`、`ctest` **34/34**（含 `test_app_smoke`）；`airui_textbox_lab` 七个 TextBox 的子窗口 DC 四边均为 `D9D9D9`、内部 `FFFFFF`，`GetWindowRgn` 均为复杂区域且四角不命中，整窗黑色像素 0；x86 `airecord` + `airui_textbox_lab` 编译退出 0；`check-core-clean` PASSED（57 文件 / 0 引用）；`check-public-headers-clean` PASSED（45 受检 / 0 豁免 / 228 文件 / 0 平台引用）。
+
+- **2026-11-30（跟进二十四）：工具箱 v1.0 第一刀——manifest 驱动的导航投影**
+  - **范围**：`docs/toolbox-plugin-plan.md` 的 v1.0 要「用注册表生成导航」，但导航规则（只收前台、只收可用、按 order 排序）属于平台无关逻辑，先把它从未来 `App.cpp` 的接线里拆出来，避免第一次接 UI 时把规则写死在页面层。
+  - **新增** `src/toolbox/ToolCatalog.{h,cpp}`：`ToolDescriptor`（id / label / group / order / mode / commands）+ `ToolNavGroup` + `BuildToolNav(registry)` + `FindToolDescriptor(groups, id)`。过滤规则：只看 `AIRUI_CTX_UI`、只看 `available`、只认显式 `nav.label`（回退 `name` 会把纯后台工具画进侧栏）。排序：组按组内最小 order（同序按标题），组内按 `(order, id)`，同一目录扫两遍结果一致。
+  - **注册表**：`ToolEntry` 增加 `navGroup` / `navLabel` / `navOrder`，装载器从已解析的 manifest 复制一次，管理页与导航不再各自解析清单。
+  - **测试**：`test_tool_registry` 新增 15 条断言——service-only / 失败项 / 无 label 项被排除、组序与组内序、空 group 归组、`commands` 原样透传、`actualMode` 透传、`FindToolDescriptor` 命中与未命中、重建结果确定性。
+  - **边界**：本批**不动 App 导航**，也没有前台 `ToolLoader`；`BuildToolNav` 目前只有测试调用。下一步才是「前台扫描 + 追加导航组 + 页面适配器」，届时要按 v1.0 的真机回归清单验证动态建页的重绘规则。
+  - **实测**：x64 全量 Release `BUILD=0`、`ctest` **34/34**；x86 `test_tool_registry` 编译并 PASS；`check-core-clean` PASSED（57 文件 / 0 引用）；`check-public-headers-clean` PASSED（45 受检 / 0 豁免 / 228 文件 / 0 平台引用）。

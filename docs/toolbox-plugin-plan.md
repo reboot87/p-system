@@ -320,6 +320,12 @@ manifest 由 `airui_tool_manifest()` 返回，示例（**前台页面 + 后台�
 
 **验收**：三平台 ctest 全绿、core 门禁 PASSED；`ui-only` 样例在服务进程不被实例化（读取清单需要 `LoadLibraryW`，但注册表零条目、零 `create`，用加载计数与分配计数断言）、`service-only` 在前台不占用；双上下文样例在两个进程各拿到独立 handle；ABI=2 的假 DLL 被拒且不崩；`AIRUI_TOOL_DLL` 环境变量覆盖路径生效。**此版不改任何现有 UI / 服务行为。**
 
+### v1.0 实施状态（2026-11-30，起步）
+
+**已落地**：`src/toolbox/ToolCatalog.{h,cpp}` 把注册表投影成导航分组（`ToolDescriptor` / `ToolNavGroup` / `BuildToolNav`）。规则：只收 `ui` 上下文、可用、显式声明 `nav.label` 的条目；组按组内最小 `order`、组内按 `(order, id)` 排序，同一目录重复扫描结果一致；`service-only`、坏 DLL、无 label 的条目不进侧栏但留在注册表供管理页显示。`ToolEntry` 已带 `navGroup/navLabel/navOrder`，装载器只从 manifest 复制一次。`test_tool_registry` 新增 15 条断言。
+
+**未做（v1.0 主体）**：前台 `ToolLoader` 扫描、`App.cpp` 三页面硬编码拆除、`ToolPageAdapter`、eager/lazy/background 三种加载时机、HostApi UI 侧实现、「插件管理」页、剪贴板改为内置 `ui-only` 工具。完成前 `BuildToolNav` 不会被生产代码调用，UI 行为零变化。
+
 ### v1.0 — 工具箱 MVP
 
 **交付**

@@ -583,6 +583,16 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   `check-public-headers-clean` PASSED（45 受检 / 0 豁免 / 228 文件）。
   负向自检：把 `SyncWindowRgn` 改成直接 return，`test_app_smoke` 立刻
   报 `TextBox region not rounded ... kind=0`，还原后通过。
+- 批次 21（2026-11-30，跟进二十四）：工具箱 v1.0 第一刀——导航投影。
+  新增平台无关 `src/toolbox/ToolCatalog.{h,cpp}`（`ToolDescriptor` /
+  `ToolNavGroup` / `BuildToolNav` / `FindToolDescriptor`）：只收 `ui`
+  上下文、可用、显式声明 `nav.label` 的条目；组按组内最小 `order`
+  （同序按标题）、组内按 `(order, id)` 排序，重复扫描结果一致。
+  `ToolEntry` 增加 `navGroup/navLabel/navOrder`，装载器从 manifest 复制
+  一次。本批**不接 App 导航**，`BuildToolNav` 目前只有测试调用。
+  `test_tool_registry` 新增 15 条断言。**实测**：x64 全量 `BUILD=0`、
+  `ctest` 34/34；x86 `test_tool_registry` PASS；core-clean 57/0、
+  公共头 45/228 PASSED。
 - 平台层剥离（§ 5）**公开头阶段已全部完成**：批次 1~6 落地——`types.h` 的
   static_assert + 平台中立别名（含 `vkey::*` / `mb::*` / `dt::*`）、4 个头
   清零签名（Responsive/ThemeJson/DrawCall/Accessibility/Fonts）、15 个 Win32
