@@ -1,13 +1,13 @@
 // ============================================================
-// AirUI - CollectorPluginHost.cpp (Windows)
-// 后台采集宿主：扫描插件目录，只装载声明 service 上下文的 DLL。
+// AirUI - PluginHost.cpp (Windows)
+// 前台 / 后台共用的工具插件宿主：扫描目录，只装载声明了本上下文的 DLL。
 //
 // 目录遍历统一用 std::filesystem（已随 C++17 可用），这样平台相关
 // 代码只剩「取 exe 目录」和「读环境变量」两处，逻辑部分便于白盒复现。
 // 扫描顺序固定为：目标目录 *.dll（按名排序）→ 一层子目录的 *.dll；
 // 插件之间不应依赖装载顺序，排序只是为了日志与测试可重复。
 // ============================================================
-#include "toolbox/CollectorPluginHost.h"
+#include "toolbox/PluginHost.h"
 
 #include <windows.h>
 
@@ -25,7 +25,7 @@ namespace {
 namespace fs = std::filesystem;
 
 // 一个目录里堆几百个 DLL 多半是放错了位置；截断并写一条日志，
-// 避免服务启动被无关文件拖慢。
+// 避免宿主启动被无关文件拖慢。
 constexpr std::size_t kMaxDlls = 64;
 
 std::wstring ModuleDir()
@@ -52,6 +52,11 @@ std::string Utf8FromWide(const std::wstring& wide)
     return out;
 }
 
+const char* ContextLabel(AiruiContext context)
+{
+    return context == AIRUI_CTX_UI ? "ui" : "service";
+}
+
 bool HasDllExtension(const fs::path& path)
 {
     std::wstring ext = path.extension().wstring();
@@ -74,32 +79,41 @@ void CollectDlls(const fs::path& dir, std::vector<fs::path>& out)
 
 } // namespace
 
-CollectorPluginHost::CollectorPluginHost() = default;
-CollectorPluginHost::~CollectorPluginHost() { Stop(); }
+PluginHost::PluginHost(AiruiContext context)
+    : m_context(context)
+{
+}
 
-void CollectorPluginHost::SetLog(LogFn log)
+PluginHost::~PluginHost() { Stop(); }
+
+void PluginHost::SetLog(LogFn log)
 {
     m_log = std::move(log);
 }
 
-void CollectorPluginHost::SetExeDir(const std::wstring& exeDir)
+void PluginHost::SetToast(ToastFn toast)
+{
+    m_toast = std::move(toast);
+}
+
+void PluginHost::SetExeDir(const std::wstring& exeDir)
 {
     m_exeDir = exeDir;
 }
 
-void CollectorPluginHost::SetDirectory(const std::wstring& path)
+void PluginHost::SetDirectory(const std::wstring& path)
 {
     m_override = path;
 }
 
-bool CollectorPluginHost::HasExplicitTarget() const
+bool PluginHost::HasExplicitTarget() const
 {
     if (!m_override.empty()) return true;
     wchar_t buffer[2] = {};
     return GetEnvironmentVariableW(L"AIRUI_TOOL_DLL", buffer, 2) > 0;
 }
 
-std::wstring CollectorPluginHost::Target() const
+std::wstring PluginHost::Target() const
 {
     std::wstring raw = m_override;
     if (raw.empty()) {
@@ -117,10 +131,10 @@ std::wstring CollectorPluginHost::Target() const
     return path.lexically_normal().wstring();
 }
 
-void CollectorPluginHost::LoadFile(const std::wstring& file, std::size_t& loaded)
+void PluginHost::LoadFile(const std::wstring& file, std::size_t& loaded)
 {
     std::string error;
-    if (m_loader->Load(file, AIRUI_CTX_SERVICE, error)) {
+    if (m_loader->Load(file, m_context, error)) {
         ++loaded;
         return;
     }
@@ -128,7 +142,7 @@ void CollectorPluginHost::LoadFile(const std::wstring& file, std::size_t& loaded
     LogLine("[tool] reject " + Utf8FromWide(name) + ": " + error);
 }
 
-void CollectorPluginHost::Scan(const std::wstring& target, std::size_t& loaded)
+void PluginHost::Scan(const std::wstring& target, std::size_t& loaded)
 {
     std::error_code ec;
     if (fs::is_regular_file(target, ec) && !ec) {
@@ -165,7 +179,7 @@ void CollectorPluginHost::Scan(const std::wstring& target, std::size_t& loaded)
     for (const fs::path& file : files) LoadFile(file.wstring(), loaded);
 }
 
-std::size_t CollectorPluginHost::Start()
+std::size_t PluginHost::Start()
 {
     if (m_running) return 0;
     if (!m_loader) m_loader = std::make_unique<ToolLoader>(m_registry);
@@ -175,14 +189,21 @@ std::size_t CollectorPluginHost::Start()
 
     AiruiHostApi host{};
     host.ctx   = this;
-    host.log   = &CollectorPluginHost::HostLog;
-    host.alloc = &CollectorPluginHost::HostAlloc;
-    host.free  = &CollectorPluginHost::HostFree;
+    host.log   = &PluginHost::HostLog;
+    host.alloc = &PluginHost::HostAlloc;
+    host.free  = &PluginHost::HostFree;
+    if (m_toast) host.toast = &PluginHost::HostToast;
     m_loader->SetHost(host);
 
-    // 服务侧真实能力：写日志、借宿主内存。DB / IPC 等还没接线，
-    // 声明不了就不声明，缺能力的插件宁可判不可用（见 SDK §3.4）。
-    m_loader->SetCaps(0, AIRUI_TOOL_CAP_LOG | AIRUI_TOOL_CAP_ALLOC);
+    // 只声明本宿主真实实现的能力。IPC / timer / config 等还没接线，
+    // 缺能力的插件宁可判不可用（见 SDK §3.4），也不要给空函数指针。
+    uint32_t caps = AIRUI_TOOL_CAP_LOG | AIRUI_TOOL_CAP_ALLOC;
+    if (m_toast) caps |= AIRUI_TOOL_CAP_TOAST;
+    if (m_context == AIRUI_CTX_UI) {
+        m_loader->SetCaps(caps, 0);
+    } else {
+        m_loader->SetCaps(0, caps);
+    }
     m_running = true;
 
     const std::wstring target = Target();
@@ -200,12 +221,13 @@ std::size_t CollectorPluginHost::Start()
     std::size_t loaded = 0;
     Scan(target, loaded);
     if (loaded > 0) {
-        LogLine("[tool] service plugins loaded=" + std::to_string(loaded));
+        LogLine(std::string("[tool] ") + ContextLabel(m_context)
+                + " plugins loaded=" + std::to_string(loaded));
     }
     return loaded;
 }
 
-void CollectorPluginHost::Stop()
+void PluginHost::Stop()
 {
     if (m_loader) {
         m_loader->DestroyAll();
@@ -214,34 +236,44 @@ void CollectorPluginHost::Stop()
     m_running = false;
 }
 
-std::size_t CollectorPluginHost::LoadedCount() const
+std::size_t PluginHost::LoadedCount() const
 {
     return m_loader ? m_loader->LoadedCount() : 0;
 }
 
-bool CollectorPluginHost::IsInstantiated(const std::string& id, AiruiContext context) const
+bool PluginHost::IsInstantiated(const std::string& id, AiruiContext context) const
 {
     return m_loader && m_loader->IsInstantiated(id, context);
 }
 
-void AIRUI_TOOL_CALL CollectorPluginHost::HostLog(void* ctx, int level, const char* utf8)
+void AIRUI_TOOL_CALL PluginHost::HostLog(void* ctx, int level, const char* utf8)
 {
     (void)level;
-    if (auto* self = static_cast<CollectorPluginHost*>(ctx)) {
+    if (auto* self = static_cast<PluginHost*>(ctx)) {
         if (utf8) self->LogLine(utf8);
     }
 }
 
-void* AIRUI_TOOL_CALL CollectorPluginHost::HostAlloc(void* ctx, size_t bytes)
+void* AIRUI_TOOL_CALL PluginHost::HostAlloc(void* ctx, size_t bytes)
 {
     (void)ctx;
     return std::malloc(bytes ? bytes : 1);
 }
 
-void AIRUI_TOOL_CALL CollectorPluginHost::HostFree(void* ctx, void* block)
+void AIRUI_TOOL_CALL PluginHost::HostFree(void* ctx, void* block)
 {
     (void)ctx;
     std::free(block);
+}
+
+void AIRUI_TOOL_CALL PluginHost::HostToast(void* ctx, const char* title,
+                                           const char* body, int kind)
+{
+    if (auto* self = static_cast<PluginHost*>(ctx)) {
+        if (self->m_toast) {
+            self->m_toast(title ? title : "", body ? body : "", kind);
+        }
+    }
 }
 
 } // namespace toolbox

@@ -643,9 +643,12 @@ endif()
 if(WIN32)
     add_library(airui-toolbox-win32 STATIC
         src/toolbox/ToolLoader.cpp
-        src/toolbox/CollectorPluginHost.cpp
+        src/toolbox/PluginHost.cpp
     )
     target_link_libraries(airui-toolbox-win32 PUBLIC airui-toolbox)
+
+    # 前台 App 在启动时扫描 ui 插件并把 ToolCatalog 投影到侧栏。
+    target_link_libraries(airecord PRIVATE airui-toolbox-win32)
 
     # Four declarations of one sample source: ui/lazy, service/eager,
     # an abi()=2 build the host must reject, and a dual-context plugin

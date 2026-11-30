@@ -9,6 +9,8 @@
 #include "pages/OverviewPage.h"
 #include "pages/ClipsPage.h"
 #include "pages/ConfigPage.h"
+#include "pages/ToolPage.h"
+#include "toolbox/PluginHost.h"
 
 using air::ui::NavGroup;
 using air::ui::NavItem;
@@ -31,9 +33,13 @@ HWND NativeHwnd(air::ui::WindowHandle h) { return reinterpret_cast<HWND>(h); }
 // 后台刷新/重连线程改为可 join：置位停止标志后逐个 join，等待在途的
 // Connect()（~1s）/ Request()（1.5s）结束，杜绝 detach 线程在 App 析构后
 // 仍访问 this 的悬空（use-after-free）。
+App::App() = default;
+
 App::~App()
 {
     m_shuttingDown.store(true);
+    // 插件可能还持有宿主回调；先软卸载，再等后台线程退出。
+    if (m_toolHost) m_toolHost->Stop();
     if (m_reconnectThread.joinable()) m_reconnectThread.join();
     if (m_refreshThread.joinable())   m_refreshThread.join();
 }
@@ -483,13 +489,16 @@ int App::Run(air::ui::InstanceHandle hInstance)
     auto overview = std::make_unique<OverviewPage>(*this);
     auto clips    = std::make_unique<ClipsPage>(*this);
     auto config   = std::make_unique<ConfigPage>(*this);
+    auto toolPage = std::make_unique<ToolPage>();
     m_overview = overview.get();
     m_clips    = clips.get();
     m_config   = config.get();
+    m_toolPage = toolPage.get();
 
     m_shell.AddPage(0, std::move(overview));
     m_shell.AddPage(1, std::move(clips));
     m_shell.AddPage(2, std::move(config));
+    m_shell.AddPage(kToolPageId, std::move(toolPage));
 
     // ---- 高 DPI 动态适配（WM_DPICHANGED → Shell 已重建字体/度量） ----
     // 页面层在此重建「按旧 DPI 像素缓存的几何」：ClipsPage 列表行高
@@ -501,6 +510,26 @@ int App::Run(air::ui::InstanceHandle hInstance)
         (void)dpi;
         if (m_clips) m_clips->RebuildListForDpi();
     });
+
+    // ---- 前台工具插件：扫描 ui 上下文 -> 导航投影 ----
+    // 默认目录 <exe>\plugins 不存在时不产生任何 UI 变化；放入声明了
+    // nav.label 的 ui 插件后，重启即出现在侧栏（见 ToolCatalog 规则）。
+    m_toolHost = std::make_unique<toolbox::PluginHost>(AIRUI_CTX_UI);
+    m_toolHost->SetLog([](const std::string& line) {
+        // 注册表/装载器的行已经自带 "[tool] "；插件自己的 log() 没有。
+        // 两种都归一成一条以 [tool] 开头的诊断行。
+        const std::wstring wide = ipc::Utf8ToWide(line);
+        if (line.rfind("[tool] ", 0) == 0)
+            diag::Log(L"%ls", wide.c_str());
+        else
+            diag::Log(L"[tool] %ls", wide.c_str());
+    });
+    m_toolHost->SetToast([this](const std::string& title,
+                                const std::string& body, int kind) {
+        Toast(ipc::Utf8ToWide(title), ipc::Utf8ToWide(body), kind == 0);
+    });
+    m_toolHost->Start();
+    m_toolCatalog.Rebuild(m_toolHost->Registry());
 
     // ---- 侧栏结构（功能模块 / 快捷操作 / 系统） ----
     {
@@ -515,6 +544,24 @@ int App::Run(air::ui::InstanceHandle hInstance)
             { -12, L"\xE749", L"打印监控",   L"规划中", false, true  },
         };
         groups.push_back(std::move(mods));
+
+        // 外部 ui 工具：组名 / 标签 / 顺序都来自 manifest 的 nav 段，
+        // 这里只转成侧栏文本并分配稳定的点击 id（与 m_toolNav 同序）。
+        for (const toolbox::ToolNavGroup& nav : m_toolCatalog.Groups()) {
+            NavGroup g;
+            g.title = nav.title.empty() ? L"工具" : ipc::Utf8ToWide(nav.title);
+            for (const toolbox::ToolDescriptor& tool : nav.items) {
+                NavItem item;
+                item.id    = kToolNavBase + static_cast<int>(m_toolNav.size());
+                item.glyph = L"\xE8B7";
+                item.label = ipc::Utf8ToWide(tool.label);
+                g.items.push_back(std::move(item));
+                m_toolNav.push_back(tool);
+            }
+            if (!g.items.empty()) groups.push_back(std::move(g));
+        }
+        if (!m_toolNav.empty())
+            diag::Log(L"[tool] ui nav items=%zu", m_toolNav.size());
 
         NavGroup ops;
         ops.title = L"快捷操作";
@@ -537,6 +584,12 @@ int App::Run(air::ui::InstanceHandle hInstance)
 
     // 非页面导航项（手动录入 / 清空 / 服务管理）
     m_shell.SetNavCommandHandler([this](int id) {
+        // 外部工具：id 落在 [kToolNavBase, ... )，与 m_toolNav 顺序一一对应。
+        if (id >= kToolNavBase) {
+            const std::size_t index = static_cast<std::size_t>(id - kToolNavBase);
+            if (index < m_toolNav.size()) OpenToolPage(index);
+            return;
+        }
         switch (id) {
         case 100:   // 手动录入 → 切到剪贴板页并展开表单卡
             OpenManualEntry();
@@ -769,6 +822,20 @@ void App::OpenManualEntry()
 {
     m_shell.SwitchPage(1);
     if (m_clips) m_clips->OpenForm();   // 内部会聚焦多行录入框
+}
+
+void App::OpenToolPage(std::size_t index)
+{
+    if (!m_toolPage || index >= m_toolNav.size()) return;
+
+    m_toolPage->Select(m_toolNav[index]);
+    if (m_shell.CurrentPageId() == kToolPageId) {
+        // 已经在工具页：换一个工具只更新内容与标题，不重新切页。
+        m_shell.InvalidateTitle();
+        m_shell.InvalidateContent();
+    } else {
+        m_shell.SwitchPage(kToolPageId);
+    }
 }
 
 std::wstring App::GetWindowTextStr(air::ui::WindowHandle ctrl)

@@ -19,6 +19,7 @@
 #include "MachineConfig.h"
 #include "../ipc/PipeClient.h"
 #include "../agent/AgentHost.h"
+#include "toolbox/ToolCatalog.h"
 #include "AirUi.h"
 
 // 版本单一来源：CMake `project(AireRecord VERSION ...)` 生成的版本头。
@@ -28,9 +29,14 @@
 class ClipsPage;
 class OverviewPage;
 class ConfigPage;
+class ToolPage;
 
 namespace arecord
 {
+
+// Windows 侧的插件宿主只在前台进程实例化；头文件里保持前置声明，
+// 避免把 ToolLoader / windows.h 带进业务层。
+namespace toolbox { class PluginHost; }
 
 // 控件 ID（页面与插件共用）
 
@@ -71,7 +77,7 @@ struct ServiceStats
 class App
 {
 public:
-    App() = default;
+    App();
     ~App();   // 需在 .cpp 中定义，以便 unique_ptr<AgentHost> 完整析构
 
     int Run(air::ui::InstanceHandle hInstance);
@@ -199,6 +205,12 @@ private:
     void FocusSearch();       // F3：切到剪贴板页并聚焦搜索框
     void OpenManualEntry();   // F4：切到剪贴板页并展开录入卡
 
+    // 工具插件导航：扫描 ui 插件 -> ToolCatalog -> 侧栏项。
+    // 页面 id 与导航 id 分开，避免和内置页面 / 命令 id 撞号。
+    static constexpr int kToolPageId  = 900;
+    static constexpr int kToolNavBase = 2000;
+    void OpenToolPage(std::size_t index);
+
     // 后台任务入口（可 join 线程，析构等待，杜绝 detach 线程裸 this 逃逸）
     void ReconnectProbe(air::ui::WindowHandle hwnd, bool wasOffline);   // 离线重连探测 / 在线例行心跳
     void RefreshWorker(air::ui::WindowHandle hwnd, std::wstring filter);  // 异步数据刷新
@@ -207,9 +219,16 @@ private:
     PipeClient     m_ipc;
     PluginManager  m_plugins;
 
+    // 前台插件宿主与导航投影。生命周期覆盖整个 App：lazy 插件按需实例化
+    // 时仍然需要装载器里的模块句柄。
+    std::unique_ptr<toolbox::PluginHost> m_toolHost;
+    toolbox::ToolCatalog                 m_toolCatalog;
+    std::vector<toolbox::ToolDescriptor> m_toolNav;   // 与 kToolNavBase 顺序一致
+
     ClipsPage*    m_clips    = nullptr;
     OverviewPage* m_overview = nullptr;
     ConfigPage*   m_config   = nullptr;
+    ToolPage*     m_toolPage = nullptr;
 
     // 合并后台剪贴板代理（AgentHost）。同进程后台线程 + 独立隐藏窗口。
     std::unique_ptr<AgentHost> m_agent;

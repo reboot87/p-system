@@ -1,12 +1,14 @@
 // ============================================================
 // AirUI - collector plugin host test (Windows)
 //
-// 验证 airecordd 启动时挂载的 CollectorPluginHost：
-//   * 默认扫描 <exe>\plugins，只装载声明 service 的插件
+// 验证 airecordd 启动时挂载的 CollectorPluginHost（服务端）与前台
+// ui 上下文共用 PluginHost 的过滤规则：
+//   * 默认扫描 <exe>\plugins，只装载声明本上下文的插件
 //   * 一层子目录也扫；ui-only / abi2 被拒且原因留在注册表
 //   * AIRUI_TOOL_DLL 支持目录与单个 DLL，显式 SetDirectory 优先
-//   * 默认目录缺失时零日志零装载（服务行为不变）
+//   * 默认目录缺失时零日志零装载（宿主行为不变）
 //   * eager 插件启动即 create，Stop() 逆序 destroy
+//   * ui 宿主把可用工具投影成导航项（ToolCatalog）
 //
 // 样例 DLL 从当前测试 exe 目录复制到临时目录，绝不污染构建输出。
 // ============================================================
@@ -15,6 +17,7 @@
 
 #include "pluginapi/airui_tool_abi.h"
 #include "toolbox/CollectorPluginHost.h"
+#include "toolbox/ToolCatalog.h"
 
 #include <cstdio>
 #include <filesystem>
@@ -223,6 +226,73 @@ int main()
 
         Check(host.Start() == 0, "missing explicit directory loads nothing");
         Check(HasLine(lines, "not found"), "explicit missing path is reported");
+    }
+
+    // ---- 7. 前台宿主：只装载 ui 上下文，并投影成导航项 ----
+    {
+        SetEnvOverride(nullptr);
+        std::vector<std::string> lines;
+        PluginHost host(AIRUI_CTX_UI);
+        host.SetExeDir(root);
+        host.SetDirectory(treeDir);   // beacon(service only) + sub/dual(ui+service)
+        host.SetLog([&lines](const std::string& line) { lines.push_back(line); });
+        host.SetToast([](const std::string&, const std::string&, int) {});
+
+        Check(host.Context() == AIRUI_CTX_UI, "host keeps the ui context");
+        Check(host.Start() == 1, "ui host loads only the ui-context plugin");
+        Check(host.Registry().Available("tool.dual", AIRUI_CTX_UI),
+              "dual plugin's ui context is available");
+        Check(!host.IsInstantiated("tool.dual", AIRUI_CTX_UI),
+              "lazy ui plugin is not created during Start");
+
+        const ToolEntry* beacon = host.Registry().Find("tool.beacon", AIRUI_CTX_UI);
+        Check(beacon && !beacon->available, "service-only plugin is rejected in the ui host");
+        Check(beacon && Contains(beacon->lastError, "ui"),
+              "ui rejection reason names the missing context");
+
+        ToolCatalog catalog(host.Registry());
+        Check(catalog.Groups().size() == 1, "one manifest nav group projects into the catalog");
+        if (catalog.Groups().size() == 1) {
+            const ToolNavGroup& group = catalog.Groups()[0];
+            Check(group.title == "Tools", "nav group title comes from the manifest");
+            Check(group.items.size() == 1, "only the ui-context plugin becomes a nav item");
+            if (group.items.size() == 1) {
+                const ToolDescriptor& item = group.items[0];
+                Check(item.id == "tool.dual", "nav item id is the manifest id");
+                Check(item.label == "Hello", "nav item label comes from nav.label");
+                Check(item.mode == AIRUI_LOAD_LAZY, "nav item keeps the declared load mode");
+                Check(item.commands.size() == 1 && item.commands[0] == "hello_ping",
+                      "nav item carries the declared commands");
+            }
+        }
+        Check(catalog.Find("tool.dual") != nullptr, "catalog Find resolves the tool id");
+        host.Stop();
+    }
+
+    // ---- 8. 能力位决定可用性：没有 toast 就不声明 TOAST ----
+    {
+        SetEnvOverride(nullptr);
+        PluginHost noToast(AIRUI_CTX_UI);
+        noToast.SetExeDir(root);
+        noToast.SetDirectory(onlyDir);   // tool-hello 需要 log + toast
+        Check(noToast.Start() == 0, "tool-hello is rejected when toast is not provided");
+        const ToolEntry* hello = noToast.Registry().Find("tool.hello", AIRUI_CTX_UI);
+        Check(hello && !hello->available, "missing toast capability leaves hello unavailable");
+        Check(hello && Contains(hello->lastError, "toast"),
+              "capability rejection names toast");
+        noToast.Stop();
+
+        PluginHost withToast(AIRUI_CTX_UI);
+        withToast.SetExeDir(root);
+        withToast.SetDirectory(onlyDir);
+        withToast.SetToast([](const std::string&, const std::string&, int) {});
+        Check(withToast.Start() == 1, "tool-hello loads once toast is provided");
+        ToolCatalog catalog(withToast.Registry());
+        Check(catalog.Groups().size() == 1 &&
+              catalog.Groups()[0].items.size() == 1 &&
+              catalog.Groups()[0].items[0].id == "tool.hello",
+              "tool-hello projects into the catalog");
+        withToast.Stop();
     }
 
     SetEnvOverride(nullptr);
