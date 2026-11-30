@@ -610,6 +610,18 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   `NULL` 清零（SQL 与 ABI 头未动）；`ToolCatalog` 由自由函数改为类。
   **实测**：x64 全量 `BUILD=0`、`ctest` 34/34；x86 `airecord` +
   `test_tool_registry` 退出 0；core-clean 57/0、公共头 45/228 PASSED。
+- 批次 23（2026-11-30）：C++ 风格现代化 B2（零行为变化）——字符串与缓冲。
+  新增 `fmt::Format` / `fmt::FormatV`（`src/core/Format.{h,cpp}`，先量长度
+  再精确分配，返回 `std::wstring`），把业务层固定缓冲 + `swprintf_s` 的调用
+  迁走（`Format.cpp` / `Database.cpp` / `SysInfo.cpp` / `App.cpp` /
+  `ClipsPage.cpp` / `ConfigPage.cpp`）；Win32 层的日期/时间与颜色格式改用
+  `wostringstream` + `setw/setfill`（`Accessibility.cpp` / `TestShell.cpp`），
+  画廊同步（`GalleryDraw.cpp`）；日志路径的 `wcscat_s` 改为 `std::wstring`
+  拼接（`Gfx.cpp` / `PaintFrame.cpp` / `Shell.cpp` / `Widgets.cpp` /
+  `SkiaPainter.cpp` / `PaintProviders.cpp`），ABI 诊断消息保留原字段与十六
+  进制。格式化语义仍走 MSVC 宽字符 printf，日志字段顺序未变。
+  **实测**：x64 全量 `BUILD=0`、`ctest` 34/34；x86 `airecord` +
+  `test_tool_registry` 退出 0；core-clean 57/0、公共头 45/228 PASSED。
 - 平台层剥离（§ 5）**公开头阶段已全部完成**：批次 1~6 落地——`types.h` 的
   static_assert + 平台中立别名（含 `vkey::*` / `mb::*` / `dt::*`）、4 个头
   清零签名（Responsive/ThemeJson/DrawCall/Accessibility/Fonts）、15 个 Win32

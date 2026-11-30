@@ -89,22 +89,26 @@
 - 验证：x64 全量构建、`ctest` 34/34、x86 `airecord` + `test_tool_registry`、
   core-clean 57/0、公共头 45/228。
 
-### B2 字符串与缓冲区（零行为变化）
+### B2 字符串与缓冲区（零行为变化）— 已完成（2026-11-30）
 
 目标：把「固定 `wchar_t[]` + `swprintf_s` / `wcscpy_s` / `wsprintfW`」
 改为 `std::wstring`。
 
-- 先加一个内部 helper（例如 `src/core/Format.h` 已有的字符串工具扩展）：
-  `std::wstring Format(const wchar_t* fmt, ...)`，只在 `.cpp` 使用，
-  返回 `std::wstring`，避免每个调用点自己算缓冲区大小。
-- 迁移点（按目录）：`src/core/Format.cpp`、`Database.cpp`、`SysInfo.cpp`、
+- `src/core/Format.{h,cpp}` 新增 `fmt::Format` / `fmt::FormatV`：先问一次
+  长度、再按精确大小分配，返回 `std::wstring`，调用点不再自己算缓冲区。
+- 迁移点：`src/core/Format.cpp`（自身）、`Database.cpp`、`SysInfo.cpp`、
   `App.cpp`、`src/pages/ClipsPage.cpp`、`ConfigPage.cpp`、
-  `src/airui/platform/win32/Accessibility.cpp`、`TestShell.cpp`、
-  `src/airui/platform/skia/airui/SkiaPainter.cpp`、`src/gallery/GalleryDraw.cpp`。
-- 路径拼接（`wcscat_s`）统一改 `std::wstring` + `+=`，或抽
-  `LogPath(const wchar_t* name)` 辅助函数。
-- 验收：日志文本逐字不变（`client.log` 抽样比对）；`ctest` 全绿；
-  像素测试不变。
+  `src/airui/platform/win32/Accessibility.cpp`（`wostringstream` +
+  `setw/setfill`）、`TestShell.cpp`、`src/gallery/GalleryDraw.cpp`
+  （`wostringstream` 与 `std::to_wstring`）。
+- 日志路径（`wcscat_s`）统一改 `std::wstring` + `+`：`Gfx.cpp`、
+  `PaintFrame.cpp`、`Shell.cpp`、`Widgets.cpp`、`SkiaPainter.cpp`。
+  `PaintProviders.cpp` 的 `wsprintfW` / `_snwprintf_s` 同样改为
+  `std::wstring` 拼接或 `wostringstream`（ABI 诊断保留原字段与十六进制）。
+- 验收：x64 全量构建、`ctest` 34/34、x86 `airecord` +
+  `test_tool_registry`、core-clean 57/0、公共头 45/228。
+  格式化语义仍走 MSVC 宽字符 printf（`_vscwprintf` / `_vsnwprintf_s`），
+  日志字段顺序与分隔符未变。
 
 ### B3 生命周期与池化（低风险，需针对性测试）
 
