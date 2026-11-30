@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <iphlpapi.h>
 #include "SysInfo.h"
+#include "Format.h"
 #include <stdio.h>
 
 #pragma comment(lib, "iphlpapi.lib")
@@ -199,11 +200,9 @@ SysInfoData sysinfo::Collect()
                 d.netAdapter = a->FriendlyName;
                 auto* sa = (sockaddr_in*)a->FirstUnicastAddress->Address.lpSockaddr;
                 unsigned long ip = ntohl(sa->sin_addr.S_un.S_addr);
-                wchar_t ipBuf[32];
-                swprintf_s(ipBuf, L"%u.%u.%u.%u",
-                           (ip >> 24) & 0xFF, (ip >> 16) & 0xFF,
-                           (ip >> 8) & 0xFF, ip & 0xFF);
-                d.netIp = ipBuf;
+                d.netIp = fmt::Format(L"%u.%u.%u.%u",
+                                      (ip >> 24) & 0xFF, (ip >> 16) & 0xFF,
+                                      (ip >> 8) & 0xFF, ip & 0xFF);
                 break;
             }
         }

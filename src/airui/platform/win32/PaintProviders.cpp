@@ -17,6 +17,7 @@
 #include <windows.h>
 
 #include <memory>
+#include <sstream>
 #include <string>
 #include <wchar.h>
 
@@ -73,15 +74,15 @@ bool LoadPlugin()
     // the exe may not be found, surfacing as "无插件" even though the file
     // is present. Building an absolute <exe-dir>\airui-skia.dll path makes
     // it load from wherever the app lives.
-    wchar_t absPath[MAX_PATH] = {};
+    std::wstring absPath;
     wchar_t self[MAX_PATH] = {};
     if (!path) {
         if (GetModuleFileNameW(nullptr, self, MAX_PATH) > 0) {
             wchar_t* slash = wcsrchr(self, L'\\');
             if (slash) {
                 *slash = 0;
-                wsprintfW(absPath, L"%s\\%s", self, AIRUI_SKIA_PLUGIN_DLL);
-                path = absPath;
+                absPath = std::wstring(self) + L"\\" + AIRUI_SKIA_PLUGIN_DLL;
+                path = absPath.c_str();
             }
         }
     }
@@ -101,11 +102,10 @@ bool LoadPlugin()
 
     HMODULE module = LoadLibraryW(path);
     if (!module) {
-        wchar_t why[128] = {};
-        _snwprintf_s(why, _TRUNCATE,
-                     L"airui-skia plugin load failed: err=%u path=%ls",
-                     (unsigned)GetLastError(), path);
-        OutputDebugStringW(why);
+        const std::wstring why =
+            L"airui-skia plugin load failed: err=" +
+            std::to_wstring(GetLastError()) + L" path=" + path;
+        OutputDebugStringW(why.c_str());
         return false;
     }
     a.module   = module;
@@ -140,15 +140,15 @@ bool LoadPlugin()
     if (desc->abi != AIRUI_PLUGIN_ABI ||
         desc->size < sizeof(AiruiPluginDesc) ||
         desc->painterIfaceRev != AIRUI_PAINTER_IFACE_REV) {
-        wchar_t why[160] = {};
-        _snwprintf_s(why, _TRUNCATE,
-                     L"airui-skia ABI mismatch: abi=%u want=%u size=%u want>=%u "
-                     L"ifaceRev=%u want=%u caps=0x%x",
-                     (unsigned)desc->abi, (unsigned)AIRUI_PLUGIN_ABI,
-                     (unsigned)desc->size, (unsigned)sizeof(AiruiPluginDesc),
-                     (unsigned)desc->painterIfaceRev,
-                     (unsigned)AIRUI_PAINTER_IFACE_REV, (unsigned)desc->caps);
-        OutputDebugStringW(why);
+        std::wostringstream why;
+        why << L"airui-skia ABI mismatch: abi=" << desc->abi
+            << L" want=" << AIRUI_PLUGIN_ABI
+            << L" size=" << desc->size
+            << L" want>=" << sizeof(AiruiPluginDesc)
+            << L" ifaceRev=" << desc->painterIfaceRev
+            << L" want=" << AIRUI_PAINTER_IFACE_REV
+            << L" caps=0x" << std::hex << desc->caps;
+        OutputDebugStringW(why.str().c_str());
         a.describe = nullptr; a.create = nullptr; a.destroy = nullptr;
         a.pixels = nullptr; a.rowBytes = nullptr;
         // Still no live painter: safe to unload the stale module.

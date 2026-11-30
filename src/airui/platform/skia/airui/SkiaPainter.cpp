@@ -635,11 +635,11 @@ void DiagCalibration(const RoleMetrics* m)
     wchar_t v[8] = {};
     if (GetEnvironmentVariableW(L"AIRUI_PAINT_TRACE", v, 8) == 0) return;
     done = true;
-    wchar_t path[MAX_PATH] = {};
-    if (GetEnvironmentVariableW(L"LOCALAPPDATA", path, MAX_PATH) == 0) return;
-    wcscat_s(path, L"\\AireRecord\\skia_font.log");
+    wchar_t base[MAX_PATH] = {};
+    if (GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH) == 0) return;
+    const std::wstring path = std::wstring(base) + L"\\AireRecord\\skia_font.log";
     FILE* fp = nullptr;
-    _wfopen_s(&fp, path, L"w");     // truncate once, then trace appends
+    _wfopen_s(&fp, path.c_str(), L"w");     // truncate once, then trace appends
     if (!fp) return;
     fwprintf(fp, L"[calib] gdi-matched calibration\n");
     for (int i = 0; i < static_cast<int>(FontRole::Count); ++i) {
@@ -670,11 +670,11 @@ void DiagText(int role, SkScalar size, float w, float x, float y,
     if (budget <= 0) return;
     --budget;
 
-    wchar_t path[MAX_PATH] = {};
-    if (GetEnvironmentVariableW(L"LOCALAPPDATA", path, MAX_PATH) == 0) return;
-    wcscat_s(path, L"\\AireRecord\\skia_font.log");
+    wchar_t base[MAX_PATH] = {};
+    if (GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH) == 0) return;
+    const std::wstring path = std::wstring(base) + L"\\AireRecord\\skia_font.log";
     FILE* fp = nullptr;
-    _wfopen_s(&fp, path, L"a");
+    _wfopen_s(&fp, path.c_str(), L"a");
     if (!fp) return;
     fwprintf(fp, L"[text] role=%d size=%.2f w=%.1f avail=%.1f at=%.1f,%.1f scale=%.2f | %hs\n",
              role, (double)size, (double)w, (double)avail, (double)x, (double)y,

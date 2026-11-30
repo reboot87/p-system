@@ -1,6 +1,7 @@
 #include "internal/TestShell.h"
 #include <windows.h>
 #include <fstream>
+#include <iomanip>
 #include <sstream>
 
 namespace air {
@@ -125,9 +126,10 @@ bool TestShell::ExportDrawCallsToFile(const std::wstring& path) const
     for (size_t i = 0; i < m_drawCalls.size(); ++i) {
         const auto& dc = m_drawCalls[i];
         auto hex = [](COLORREF c)->std::wstring {
-            wchar_t buf[16];
-            swprintf_s(buf, L"%06X", c & 0xFFFFFF);
-            return std::wstring(L"#") + buf;
+            std::wostringstream ss;
+            ss << L'#' << std::hex << std::uppercase << std::setfill(L'0')
+               << std::setw(6) << (c & 0xFFFFFF);
+            return ss.str();
         };
         file << L"  {\n";
         file << L"    \"type\": " << static_cast<int>(dc.type) << L",\n";

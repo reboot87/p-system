@@ -10,6 +10,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <memory>
+#include <string>
 
 namespace air {
 namespace ui {
@@ -36,12 +37,12 @@ static void HoverLog(const wchar_t* fmt, ...)
 
     // Open/append/close per record: the log must stay readable while the
     // client runs, otherwise a held handle blocks the analyst's shell.
-    wchar_t path[MAX_PATH] = {};
-    DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", path, MAX_PATH);
+    wchar_t base[MAX_PATH] = {};
+    DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH);
     if (n == 0 || n >= MAX_PATH - 40) return;
-    wcscat_s(path, L"\\AireRecord\\list_hover.log");
+    const std::wstring path = std::wstring(base) + L"\\AireRecord\\list_hover.log";
     FILE* f = nullptr;
-    _wfopen_s(&f, path, L"a");
+    _wfopen_s(&f, path.c_str(), L"a");
     if (!f) return;
     SYSTEMTIME st;
     GetLocalTime(&st);

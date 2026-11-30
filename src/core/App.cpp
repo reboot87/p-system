@@ -1,5 +1,6 @@
 #include "App.h"
 #include "DiagLog.h"
+#include "Format.h"
 #include "SysInfo.h"
 #include "../agent/AgentHost.h"
 #include "airui/PaintBackend.h"
@@ -747,10 +748,10 @@ void App::SaveWindowRect()
 
     RECT rc{};
     if (!GetWindowRect(hwnd, &rc)) return;
-    wchar_t buf[64];
-    swprintf_s(buf, 64, L"%d,%d,%d,%d",
-               rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top);
-    machine::Set(L"ui", L"window_rect", buf);
+    machine::Set(L"ui", L"window_rect",
+                 fmt::Format(L"%d,%d,%d,%d",
+                             rc.left, rc.top, rc.right - rc.left,
+                             rc.bottom - rc.top).c_str());
 }
 
 void App::FocusSearch()

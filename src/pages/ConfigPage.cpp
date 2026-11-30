@@ -140,8 +140,7 @@ void ConfigPage::DrawInfoCard(Canvas& g, air::ui::Rect rc, const CardData& c)
             g.ProgressBar(rcBar, bar, RGB(239, 241, 244),
                           p.primary, RGB(250, 173, 20), RGB(229, 72, 77));
 
-            wchar_t pct[16];
-            swprintf_s(pct, 16, L"%d%%", bar);
+            const std::wstring pct = fmt::Format(L"%d%%", bar);
             air::ui::Rect rcPct = { rc.right - 16 - 42, y, rc.right - 16, y + 22 };
             g.Text(rcPct, pct, FontRole::Meta, p.textFaint,
                    DT_SINGLELINE | DT_RIGHT | DT_VCENTER | DT_NOPREFIX);
@@ -176,10 +175,8 @@ void ConfigPage::OnPaint(Canvas& g, const air::ui::Rect& content)
                        svcState == 2 ? L"运行中"
                      : (svcState == 1 ? L"已停止" : L"未安装"),
                        svcState == 2, {} };
-        wchar_t buf[128];
         c.rows.push_back(L"运行模式\t系统服务 + 会话代理\t-1");
-        swprintf_s(buf, 128, L"服务状态\t● %s\t-1", svcText.c_str());
-        c.rows.push_back(buf);
+        c.rows.push_back(fmt::Format(L"服务状态\t● %s\t-1", svcText.c_str()));
         c.rows.push_back(L"启动类型\t自动（随系统启动）\t-1");
         c.rows.push_back(std::wstring(L"IPC 管道\t") + ipc::PipeName() + L"\t-1");
         c.rows.push_back(L"数据库\t" + dbPath + L"\t-1");

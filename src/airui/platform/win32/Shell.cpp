@@ -15,6 +15,7 @@
 #include <commctrl.h>
 #include <algorithm>
 #include <share.h>
+#include <string>
 
 #pragma comment(lib, "comctl32.lib")
 
@@ -105,10 +106,10 @@ struct FrameCost
     void Dump(const wchar_t* why)
     {
         if (n <= 0) return;
-        wchar_t path[MAX_PATH] = {};
-        if (GetEnvironmentVariableW(L"LOCALAPPDATA", path, MAX_PATH) == 0) return;
-        wcscat_s(path, L"\\AireRecord\\frame_cost.log");
-        FILE* f = _wfsopen(path, L"a", _SH_DENYWR);
+        wchar_t base[MAX_PATH] = {};
+        if (GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH) == 0) return;
+        const std::wstring path = std::wstring(base) + L"\\AireRecord\\frame_cost.log";
+        FILE* f = _wfsopen(path.c_str(), L"a", _SH_DENYWR);
         if (!f) return;
         fwprintf_s(f, L"%s n=%lld dc=%.2f begin=%.2f draw=%.2f present=%.2f flush=%.2f total=%.2f ms\n",
                    why, n,
@@ -136,11 +137,11 @@ static void uiDebugLog(const wchar_t* fmt, ...)
     // Open per record with read sharing: a held handle would lock the log
     // for the whole session, and the trace is only useful live -- the
     // analyst reads it while the client is still running.
-    wchar_t path[MAX_PATH] = {};
-    DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", path, MAX_PATH);
+    wchar_t base[MAX_PATH] = {};
+    DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH);
     if (n == 0 || n >= MAX_PATH - 40) return;
-    wcscat_s(path, L"\\AireRecord\\shell_paint.log");
-    FILE* f = _wfsopen(path, L"a", _SH_DENYWR);
+    const std::wstring path = std::wstring(base) + L"\\AireRecord\\shell_paint.log";
+    FILE* f = _wfsopen(path.c_str(), L"a", _SH_DENYWR);
     if (!f) return;
     SYSTEMTIME st;
     GetLocalTime(&st);

@@ -592,13 +592,14 @@ void ClipsPage::ApplyEntries()
         ft.dwHighDateTime = u.HighPart;
         FileTimeToSystemTime(&ft, &yst);
     }
-    wchar_t today[16], yest[16];
-    swprintf_s(today, L"%04d-%02d-%02d", now.wYear, now.wMonth, now.wDay);
-    swprintf_s(yest,  L"%04d-%02d-%02d", yst.wYear, yst.wMonth, yst.wDay);
+    const std::wstring today = fmt::Format(L"%04d-%02d-%02d",
+                                           now.wYear, now.wMonth, now.wDay);
+    const std::wstring yest  = fmt::Format(L"%04d-%02d-%02d",
+                                           yst.wYear, yst.wMonth, yst.wDay);
 
     auto groupOf = [&](const std::wstring& ts) -> const wchar_t* {
-        if (wcsncmp(ts.c_str(), today, 10) == 0) return L"today";
-        if (wcsncmp(ts.c_str(), yest, 10) == 0)  return L"yest";
+        if (wcsncmp(ts.c_str(), today.c_str(), 10) == 0) return L"today";
+        if (wcsncmp(ts.c_str(), yest.c_str(), 10) == 0)  return L"yest";
         return L"older";
     };
 

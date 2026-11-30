@@ -756,16 +756,22 @@ std::wstring LocalizationManager::FormatDate(const DateTime& st) const
     const Locale* loc = Current();
     if (!loc) return L"";
     // 简化实现
-    wchar_t buf[64];
-    swprintf_s(buf, L"%04d/%02d/%02d", st.year, st.month, st.day);
-    return buf;
+    std::wostringstream ss;
+    ss << std::setfill(L'0')
+       << std::setw(4) << st.year << L'/'
+       << std::setw(2) << st.month << L'/'
+       << std::setw(2) << st.day;
+    return ss.str();
 }
 
 std::wstring LocalizationManager::FormatTime(const DateTime& st) const
 {
-    wchar_t buf[64];
-    swprintf_s(buf, L"%02d:%02d:%02d", st.hour, st.minute, st.second);
-    return buf;
+    std::wostringstream ss;
+    ss << std::setfill(L'0')
+       << std::setw(2) << st.hour << L':'
+       << std::setw(2) << st.minute << L':'
+       << std::setw(2) << st.second;
+    return ss.str();
 }
 
 std::wstring LocalizationManager::FormatNumber(double val, int decimals) const

@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstring>
+#include <string>
 
 namespace air {
 namespace ui {
@@ -101,10 +102,10 @@ struct PrimStats
     void Dump()
     {
         if (frames <= 0) return;
-        wchar_t path[MAX_PATH] = {};
-        if (GetEnvironmentVariableW(L"LOCALAPPDATA", path, MAX_PATH) == 0) return;
-        wcscat_s(path, L"\\AireRecord\\prim_cost.log");
-        FILE* f = _wfsopen(path, L"a", _SH_DENYWR);
+        wchar_t base[MAX_PATH] = {};
+        if (GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH) == 0) return;
+        const std::wstring path = std::wstring(base) + L"\\AireRecord\\prim_cost.log";
+        FILE* f = _wfsopen(path.c_str(), L"a", _SH_DENYWR);
         if (!f) return;
         fwprintf_s(f, L"[prim] frames=%lld\n", frames);
         auto row = [&](const wchar_t* name, const PrimCost& c) {

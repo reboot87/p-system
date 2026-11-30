@@ -1,4 +1,5 @@
 #include "Database.h"
+#include "Format.h"
 #include <windows.h>
 #include <sqlite3.h>
 #include <ctime>
@@ -32,10 +33,9 @@ std::wstring Database::NowString()
 {
     SYSTEMTIME st;
     GetLocalTime(&st);
-    wchar_t buf[32];
-    swprintf_s(buf, L"%04d-%02d-%02d %02d:%02d:%02d",
-               st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
-    return buf;
+    return fmt::Format(L"%04d-%02d-%02d %02d:%02d:%02d",
+                       st.wYear, st.wMonth, st.wDay,
+                       st.wHour, st.wMinute, st.wSecond);
 }
 
 Database::~Database()
@@ -221,10 +221,10 @@ int64_t Database::CountToday()
 {
     if (!m_db) return 0;
     // created_at 为 "YYYY-MM-DD HH:MM:SS"，用本地日期前缀匹配
-    wchar_t today[16];
     SYSTEMTIME st;
     GetLocalTime(&st);
-    swprintf_s(today, L"%04d-%02d-%02d", st.wYear, st.wMonth, st.wDay);
+    const std::wstring today = fmt::Format(L"%04d-%02d-%02d",
+                                           st.wYear, st.wMonth, st.wDay);
     std::string utf8 = WideToUtf8(today);
 
     sqlite3_stmt* stmt = nullptr;

@@ -2,6 +2,8 @@
 #include "internal/PaintFrame.h"
 #include "airui/Theme.h"
 
+#include <string>
+
 namespace air {
 namespace ui {
 namespace gfx {
@@ -167,11 +169,11 @@ void TraceText(DeviceContextHandle dcHandle, FontHandle font, const RECT& rc, co
     if (budget-- <= 0) return;
     if (!dc || !s) return;
 
-    wchar_t path[MAX_PATH] = {};
-    if (GetEnvironmentVariableW(L"LOCALAPPDATA", path, MAX_PATH) == 0) return;
-    wcscat_s(path, L"\\AireRecord\\gdi_font.log");
+    wchar_t base[MAX_PATH] = {};
+    if (GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH) == 0) return;
+    const std::wstring path = std::wstring(base) + L"\\AireRecord\\gdi_font.log";
     FILE* fp = nullptr;
-    _wfopen_s(&fp, path, L"a");
+    _wfopen_s(&fp, path.c_str(), L"a");
     if (!fp) return;
 
     LOGFONTW lf{};

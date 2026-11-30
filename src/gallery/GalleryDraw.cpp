@@ -7,6 +7,8 @@
 #include "internal/Components.h"
 
 #include <cstdio>
+#include <iomanip>
+#include <sstream>
 #include <string>
 
 namespace air {
@@ -15,9 +17,12 @@ namespace gallery {
 
 static std::wstring ColorToHex(Color c)
 {
-    wchar_t buf[16] = {};
-    swprintf_s(buf, L"#%02X%02X%02X", GetRValue(c), GetGValue(c), GetBValue(c));
-    return buf;
+    std::wostringstream ss;
+    ss << L'#' << std::hex << std::uppercase << std::setfill(L'0')
+       << std::setw(2) << GetRValue(c)
+       << std::setw(2) << GetGValue(c)
+       << std::setw(2) << GetBValue(c);
+    return ss.str();
 }
 
 static void Section(Canvas& g, int x, int y, int right,
@@ -166,9 +171,8 @@ static void PrimitiveSection(Canvas& g, int x, int y, int right)
         int px = x + 96 + i * 176;
         Rect rc = { px, y5 - 4, px + 150, y5 + 4 };
         g.ProgressBar(rc, pcts[i], p.sunken, cols[i], p.warn, p.error);
-        wchar_t buf[16];
-        swprintf_s(buf, L"%d%%", pcts[i]);
-        g.Text({px, y5 - 30, px + 150, y5 - 10}, buf, FontRole::Meta,
+        g.Text({px, y5 - 30, px + 150, y5 - 10},
+               std::to_wstring(pcts[i]) + L"%", FontRole::Meta,
                p.textSub,
                dt::SingleLine | dt::Left | dt::VCenter | dt::NoPrefix);
     }
