@@ -53,6 +53,11 @@ public:
     // return true over a clickable self-drawn element to show a hand cursor.
     // native controls manage their own cursor.
     virtual bool HandCursorAt(Point pt) { (void)pt; return false; }
+    // Wheel over the content area: delta is the raw wheel value (120 per
+    // notch, positive = away from the user), pt is content-relative.
+    // Return true to request a content repaint. Pages with a scrolling
+    // body implement this; the default ignores the wheel.
+    virtual bool OnMouseWheel(int delta, Point pt) { (void)delta; (void)pt; return false; }
     virtual bool OnCommand(int ctrlId, int code) { (void)ctrlId; (void)code; return false; }
     virtual bool OnTimer(uintptr_t id) { (void)id; return false; }
     virtual void OnSetFocus() {}

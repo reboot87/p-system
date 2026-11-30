@@ -23,6 +23,8 @@ void ConfigPage::OnShow(bool shown)
 void ConfigPage::OnLayout(const air::ui::Rect& content)
 {
     m_content = content;   // 输入坐标换算基准（客户区绝对几何 ↔ 内容区相对输入）
+    m_viewH   = content.bottom - content.top;
+    ClampScroll();
 }
 
 bool ConfigPage::OnTimer(uintptr_t id)
@@ -160,7 +162,6 @@ void ConfigPage::OnPaint(Canvas& g, const air::ui::Rect& content)
     int x1 = content.right;
     int W  = x1 - x0;
     int colW = (W - 14) / 2;
-    int top  = content.top + 2;
 
     std::wstring dbPath = L"%APPDATA%\\AireRecord\\airecord.db";
 
@@ -280,27 +281,62 @@ void ConfigPage::OnPaint(Canvas& g, const air::ui::Rect& content)
         cards.push_back(std::move(c));
     }
 
-    // 双栏：交替放入左右两列
-    int yL = top, yR = top;
-    int col = 0;
-    m_rcThemeCard = {};
+    // 双栏瀑布流：每张卡放进当前较矮的一列。交替分栏在卡片行数不均时
+    // 会把一列堆到视口之外（旧的固定交替把「网络」「功能模块」挤掉了）。
+    const int kGap = 14;
+
+    struct PlacedCard { air::ui::Rect rc; const CardData* card; };
+    std::vector<PlacedCard> placed;
+    placed.reserve(cards.size());
+
+    int yL = 0, yR = 0;   // 相对布局原点（0 = 内容区顶部 + 2px）
     for (auto& c : cards) {
-        int h = CardHeight((int)c.rows.size());
+        const int h = CardHeight((int)c.rows.size());
         air::ui::Rect rc;
-        if (col == 0) { rc = { x0, yL, x0 + colW, yL + h }; yL += h + 14; }
-        else          { rc = { x0 + colW + 14, yR, x1, yR + h }; yR += h + 14; }
-        if (wcscmp(c.title, L"显示与外观") == 0) m_rcThemeCard = rc;
-        DrawInfoCard(g, rc, c);
-        col ^= 1;
+        if (yL <= yR) {
+            rc = { x0, yL, x0 + colW, yL + h };
+            yL += h + kGap;
+        } else {
+            rc = { x0 + colW + kGap, yR, x1, yR + h };
+            yR += h + kGap;
+        }
+        placed.push_back({ rc, &c });
+    }
+
+    const int colH = (yL > yR ? yL : yR);
+    m_contentH = colH > 0 ? colH - kGap : 0;
+    m_viewH    = content.bottom - content.top;
+    ClampScroll();
+
+    const int top = content.top + 2 - m_scroll;
+
+    m_rcThemeCard = {};
+    g.PushClip(content);
+    for (auto& slot : placed) {
+        air::ui::Rect rc = slot.rc;
+        rc.top    = top + slot.rc.top;
+        rc.bottom = top + slot.rc.bottom;
+        if (wcscmp(slot.card->title, L"显示与外观") == 0) m_rcThemeCard = rc;
+        DrawInfoCard(g, rc, *slot.card);
     }
 
     // 暗色开关：盖在「显示与外观」卡第一行（主题行）的取值区右侧
     if (m_rcThemeCard.right > m_rcThemeCard.left)
-        DrawDarkToggle(g);
+        DrawDarkToggle(g, content);
+    g.PopClip();
+
+    DrawScrollBar(g, content);
 }
 
-void ConfigPage::DrawDarkToggle(Canvas& g)
+void ConfigPage::DrawDarkToggle(Canvas& g, const air::ui::Rect& content)
 {
+    // 「显示与外观」卡完全滚出视口时不参与命中，避免点击落在空处。
+    if (m_rcThemeCard.bottom <= content.top ||
+        m_rcThemeCard.top >= content.bottom) {
+        m_rcDarkToggle = {};
+        return;
+    }
+
     const Palette& p = Pal();
     const bool dark = m_app.IsDark();
 
@@ -326,4 +362,49 @@ void ConfigPage::DrawDarkToggle(Canvas& g)
     // 微阴影感：滑块下缘一层深描边（浅色模式）
     if (!dark)
         g.Stroke(knob, p.chipBorder, knobD / 2);
+}
+
+// ============================================================
+// 纵向滚动（卡片区高于视口时由滚轮驱动）
+// ============================================================
+bool ConfigPage::OnMouseWheel(int delta, air::ui::Point pt)
+{
+    (void)pt;   // 整页只有一个滚动体，滚轮落在哪一列都滚同一段
+    const int maxScroll = (m_contentH > m_viewH) ? (m_contentH - m_viewH) : 0;
+    if (maxScroll <= 0 || delta == 0) return false;
+
+    // 一格滚轮（120）约两行半卡片行；触控板的小 delta 按比例走。
+    int next = m_scroll - (delta * 60) / 120;
+    if (next < 0) next = 0;
+    if (next > maxScroll) next = maxScroll;
+    if (next == m_scroll) return false;
+    m_scroll = next;
+    return true;
+}
+
+void ConfigPage::ClampScroll()
+{
+    const int maxScroll = (m_contentH > m_viewH) ? (m_contentH - m_viewH) : 0;
+    if (m_scroll < 0) m_scroll = 0;
+    if (m_scroll > maxScroll) m_scroll = maxScroll;
+}
+
+void ConfigPage::DrawScrollBar(Canvas& g, const air::ui::Rect& content)
+{
+    if (m_contentH <= m_viewH || m_viewH <= 0) return;
+
+    // 画在内容区右侧的外边距里：不压卡片，也不吃内容宽度。
+    const int trackX   = content.right + 4;
+    const int trackTop = content.top;
+    const int trackH   = m_viewH;
+    int thumbH = trackH * m_viewH / m_contentH;
+    if (thumbH < 24) thumbH = 24;
+    if (thumbH > trackH) thumbH = trackH;
+
+    const int maxScroll = m_contentH - m_viewH;
+    const int travel = trackH - thumbH;
+    const int thumbTop = trackTop + travel * m_scroll / maxScroll;
+
+    air::ui::Rect thumb = { trackX, thumbTop, trackX + 4, thumbTop + thumbH };
+    g.FillRound(thumb, Pal().chipBorder, 2);
 }

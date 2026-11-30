@@ -1588,6 +1588,26 @@ MessageResult Shell::HandleMessage(WindowHandle hwnd, MessageId msg, MessageWPar
         return 0;
     }
 
+    case WM_MOUSEWHEEL: {
+        // 滚轮只转给当前页。子控件（编辑框 / 列表）拿得到自己的滚轮
+        // 消息，不会落到宿主；lParam 是屏幕坐标，先转到客户区。
+        POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+        ScreenToClient(HwndOf(hwnd), &pt);
+        if (pt.x < m_content.left || pt.x >= m_content.right ||
+            pt.y < m_content.top  || pt.y >= m_content.bottom) {
+            break;   // 指针不在内容区：交回系统默认处理
+        }
+        POINT cp = { pt.x - m_content.left, pt.y - m_content.top };
+        if (IPage* p = CurrentPage()) {
+            if (p->OnMouseWheel(GET_WHEEL_DELTA_WPARAM(wParam),
+                                FromWinPoint(cp))) {
+                InvalidateRectRect(HwndOf(hwnd), m_content);
+                return 0;
+            }
+        }
+        break;   // 页面不吃滚轮：仍然交回系统默认处理
+    }
+
     case WM_PAINT: {
         if (PaintTraceEnabled()) {
             RECT upd = {};
