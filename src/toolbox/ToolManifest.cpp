@@ -284,7 +284,22 @@ bool ContextFromName(const std::string& name, AiruiContext& out)
     return false;
 }
 
-bool ParseLoad(Cursor& c, ToolContextDecl& decl)
+// 清单解析器：把「游标 + 各字段的子解析」收进一个对象，避免一长串
+// 自由函数共享同一个命名空间。对外仍只有 ToolManifest::Parse。
+class Parser
+{
+public:
+    bool Parse(const char* utf8, ToolManifest& out, std::string& error);
+
+private:
+    bool ParseLoad(Cursor& c, ToolContextDecl& decl);
+    bool ParseRequires(Cursor& c, ToolContextDecl& decl);
+    bool ParseContextDecl(Cursor& c, ToolContextDecl& decl);
+    bool ParseContexts(Cursor& c, ToolManifest& out);
+    bool ParseNav(Cursor& c, ToolManifest& out);
+};
+
+bool Parser::ParseLoad(Cursor& c, ToolContextDecl& decl)
 {
     if (!c.Expect('{', "contexts[].load 期望对象")) return false;
     c.SkipWs();
@@ -312,7 +327,7 @@ bool ParseLoad(Cursor& c, ToolContextDecl& decl)
     }
 }
 
-bool ParseRequires(Cursor& c, ToolContextDecl& decl)
+bool Parser::ParseRequires(Cursor& c, ToolContextDecl& decl)
 {
     std::vector<std::string> names;
     if (!c.ParseStringArray(names)) return false;
@@ -324,7 +339,7 @@ bool ParseRequires(Cursor& c, ToolContextDecl& decl)
     return true;
 }
 
-bool ParseContextDecl(Cursor& c, ToolContextDecl& decl)
+bool Parser::ParseContextDecl(Cursor& c, ToolContextDecl& decl)
 {
     if (!c.Expect('{', "contexts[] 元素必须是对象或字符串")) return false;
     bool haveName = false;
@@ -368,7 +383,7 @@ bool ParseContextDecl(Cursor& c, ToolContextDecl& decl)
     return true;
 }
 
-bool ParseContexts(Cursor& c, ToolManifest& out)
+bool Parser::ParseContexts(Cursor& c, ToolManifest& out)
 {
     if (!c.Expect('[', "contexts 期望数组")) return false;
     c.SkipWs();
@@ -397,7 +412,7 @@ bool ParseContexts(Cursor& c, ToolManifest& out)
     }
 }
 
-bool ParseNav(Cursor& c, ToolManifest& out)
+bool Parser::ParseNav(Cursor& c, ToolManifest& out)
 {
     if (!c.Expect('{', "nav 期望对象")) return false;
     c.SkipWs();
@@ -424,62 +439,7 @@ bool ParseNav(Cursor& c, ToolManifest& out)
     }
 }
 
-} // namespace
-
-uint32_t CapsFromName(const std::string& name)
-{
-    if (name == "log")            return AIRUI_TOOL_CAP_LOG;
-    if (name == "alloc")          return AIRUI_TOOL_CAP_ALLOC;
-    if (name == "ipc")            return AIRUI_TOOL_CAP_IPC;
-    if (name == "toast")          return AIRUI_TOOL_CAP_TOAST;
-    if (name == "timer")          return AIRUI_TOOL_CAP_TIMER;
-    if (name == "config")         return AIRUI_TOOL_CAP_CONFIG;
-    if (name == "invalidate")     return AIRUI_TOOL_CAP_INVALIDATE;
-    if (name == "notify_refresh") return AIRUI_TOOL_CAP_NOTIFY_REFRESH;
-    if (name == "peer")           return AIRUI_TOOL_CAP_PEER;
-    if (name == "db")             return AIRUI_TOOL_CAP_DB;
-    return 0;
-}
-
-const char* ContextName(AiruiContext context)
-{
-    switch (context) {
-    case AIRUI_CTX_UI:      return "ui";
-    case AIRUI_CTX_SERVICE: return "service";
-    }
-    return "unknown";
-}
-
-const char* LoadModeName(AiruiLoadMode mode)
-{
-    switch (mode) {
-    case AIRUI_LOAD_EAGER:      return "eager";
-    case AIRUI_LOAD_LAZY:       return "lazy";
-    case AIRUI_LOAD_BACKGROUND: return "background";
-    }
-    return "unknown";
-}
-
-bool ToolManifest::HasContext(AiruiContext context) const
-{
-    return FindContext(context) != nullptr;
-}
-
-const ToolContextDecl* ToolManifest::FindContext(AiruiContext context) const
-{
-    for (const ToolContextDecl& decl : contexts) {
-        if (decl.context == context) return &decl;
-    }
-    return nullptr;
-}
-
-uint32_t ToolManifest::RequiresFor(AiruiContext context) const
-{
-    const ToolContextDecl* decl = FindContext(context);
-    return decl ? decl->requiredCaps : 0u;
-}
-
-bool ToolManifest::Parse(const char* utf8, ToolManifest& out, std::string& error)
+bool Parser::Parse(const char* utf8, ToolManifest& out, std::string& error)
 {
     error.clear();
     if (!utf8) {
@@ -551,6 +511,67 @@ bool ToolManifest::Parse(const char* utf8, ToolManifest& out, std::string& error
 
     out = std::move(parsed);
     return true;
+}
+
+} // namespace
+
+uint32_t CapsFromName(const std::string& name)
+{
+    if (name == "log")            return AIRUI_TOOL_CAP_LOG;
+    if (name == "alloc")          return AIRUI_TOOL_CAP_ALLOC;
+    if (name == "ipc")            return AIRUI_TOOL_CAP_IPC;
+    if (name == "toast")          return AIRUI_TOOL_CAP_TOAST;
+    if (name == "timer")          return AIRUI_TOOL_CAP_TIMER;
+    if (name == "config")         return AIRUI_TOOL_CAP_CONFIG;
+    if (name == "invalidate")     return AIRUI_TOOL_CAP_INVALIDATE;
+    if (name == "notify_refresh") return AIRUI_TOOL_CAP_NOTIFY_REFRESH;
+    if (name == "peer")           return AIRUI_TOOL_CAP_PEER;
+    if (name == "db")             return AIRUI_TOOL_CAP_DB;
+    return 0;
+}
+
+const char* ContextName(AiruiContext context)
+{
+    switch (context) {
+    case AIRUI_CTX_UI:      return "ui";
+    case AIRUI_CTX_SERVICE: return "service";
+    }
+    return "unknown";
+}
+
+const char* LoadModeName(AiruiLoadMode mode)
+{
+    switch (mode) {
+    case AIRUI_LOAD_EAGER:      return "eager";
+    case AIRUI_LOAD_LAZY:       return "lazy";
+    case AIRUI_LOAD_BACKGROUND: return "background";
+    }
+    return "unknown";
+}
+
+bool ToolManifest::HasContext(AiruiContext context) const
+{
+    return FindContext(context) != nullptr;
+}
+
+const ToolContextDecl* ToolManifest::FindContext(AiruiContext context) const
+{
+    for (const ToolContextDecl& decl : contexts) {
+        if (decl.context == context) return &decl;
+    }
+    return nullptr;
+}
+
+uint32_t ToolManifest::RequiresFor(AiruiContext context) const
+{
+    const ToolContextDecl* decl = FindContext(context);
+    return decl ? decl->requiredCaps : 0u;
+}
+
+bool ToolManifest::Parse(const char* utf8, ToolManifest& out, std::string& error)
+{
+    Parser parser;
+    return parser.Parse(utf8, out, error);
 }
 
 } // namespace toolbox
