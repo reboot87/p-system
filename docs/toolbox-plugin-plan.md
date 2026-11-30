@@ -322,9 +322,9 @@ manifest 由 `airui_tool_manifest()` 返回，示例（**前台页面 + 后台�
 
 ### v1.0 实施状态（2026-11-30，起步）
 
-**已落地**：`src/toolbox/ToolCatalog.{h,cpp}` 把注册表投影成导航分组（`ToolDescriptor` / `ToolNavGroup` / `BuildToolNav`）。规则：只收 `ui` 上下文、可用、显式声明 `nav.label` 的条目；组按组内最小 `order`、组内按 `(order, id)` 排序，同一目录重复扫描结果一致；`service-only`、坏 DLL、无 label 的条目不进侧栏但留在注册表供管理页显示。`ToolEntry` 已带 `navGroup/navLabel/navOrder`，装载器只从 manifest 复制一次。`test_tool_registry` 新增 15 条断言。
+**已落地**：`src/toolbox/ToolCatalog.{h,cpp}` 把注册表投影成导航分组（`ToolCatalog` 类 + `ToolDescriptor` / `ToolNavGroup`）。规则：只收 `ui` 上下文、可用、显式声明 `nav.label` 的条目；组按组内最小 `order`、组内按 `(order, id)` 排序，同一目录重复扫描结果一致；`service-only`、坏 DLL、无 label 的条目不进侧栏但留在注册表供管理页显示。`ToolEntry` 已带 `navGroup/navLabel/navOrder`，装载器只从 manifest 复制一次。`test_tool_registry` 新增 15 条断言。
 
-**未做（v1.0 主体）**：前台 `ToolLoader` 扫描、`App.cpp` 三页面硬编码拆除、`ToolPageAdapter`、eager/lazy/background 三种加载时机、HostApi UI 侧实现、「插件管理」页、剪贴板改为内置 `ui-only` 工具。完成前 `BuildToolNav` 不会被生产代码调用，UI 行为零变化。
+**未做（v1.0 主体）**：前台 `ToolLoader` 扫描、`App.cpp` 三页面硬编码拆除、`ToolPageAdapter`、eager/lazy/background 三种加载时机、HostApi UI 侧实现、「插件管理」页、剪贴板改为内置 `ui-only` 工具。完成前 `ToolCatalog` 不会被生产代码调用，UI 行为零变化。
 
 ### v1.0 — 工具箱 MVP
 

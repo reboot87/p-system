@@ -1,0 +1,168 @@
+# C++ 风格现代化计划
+
+> 背景：代码评审指出「实现风格偏 C，而不是 C++」。仓库此前的约定只覆盖
+> 分层、命名、平台隔离（`AGENTS.md` §4.1），没有把「哪些地方可以是 C，
+> 哪些必须用现代 C++」写死。本文件补齐这条约束，并给出分批整改清单。
+>
+> 基线：2026-11-30，`main` @ `1f0cb1a` 之后。批次数、验证命令与
+> `AGENTS.md` §3 的门禁清单保持一致。
+
+---
+
+## 1. 判定原则
+
+### 1.1 C 是契约，不是实现默认
+
+以下位置**保留 C 形状**，不属于风格债务：
+
+| 位置 | 原因 |
+|---|---|
+| `src/pluginapi/airui_tool_abi.h`、`airui_plugin_abi.h` | 跨 DLL 的 C ABI，必须 C99 可编译 |
+| `src/airui/platform/skia/airui/SkiaPluginAbi.h` | Skia 插件的 C 函数表 |
+| Win32 API 调用与 `WNDPROC` / `SUBCLASSPROC` | 系统契约，桥接必须写在 `.cpp` |
+| `tools/diagnostics/*.c` | 独立诊断工具，刻意 C99 |
+| SQL 字符串里的 `NOT NULL` | SQL 语法，不是 C 宏 |
+| core 的 `Paint*` 自由函数 | 文档化的 Bridge 设计（`design-patterns.md` §2.1），像素金样与三平台测试依赖它 |
+
+### 1.2 其余 C++ 代码默认现代 C++17
+
+- **行为封装进类**：一个模块的「状态 + 操作」用 `class`，不要散成
+  「自由函数 + 公开字段结构体」。被动数据（纯值、无不变式）仍可用
+  `struct`（C++ Core Guidelines C.2）。
+- **资源用 RAII**：`std::unique_ptr` / `std::make_unique`，禁止裸
+  `new` / `delete`（跨消息边界移交所有权时用 `release()` 显式表达）。
+- **字符串用 `std::wstring` / `std::string`**：不再用固定 `wchar_t[]` +
+  `swprintf_s` / `wcscpy` / `wsprintf` 拼日志与路径。
+- **空指针用 `nullptr`**；类型别名用 `using`；新枚举用 `enum class`。
+- **只在边界做转换**：平台句柄、C ABI 指针、消息 `LPARAM` 的转换集中在
+  边界函数里，业务代码拿强类型。
+
+### 1.3 不在本计划内
+
+- 不把 core 的 `Paint*` 自由函数改写成控件类（会动像素金样与 HAL 契约）。
+- 不改成跨 DLL 的 C++ 对象/STL 边界（违反插件 ABI 约束）。
+- 不做全仓一次性 `clang-format` 重排（历史欠账，会淹没真实改动）。
+- 不改公开头「零平台 token」与 `check-core-clean` / 公开头门禁。
+
+---
+
+## 2. 审计基线（2026-11-30，文本匹配，排除 `third_party/`）
+
+| 目录 | 文件 | `NULL` | `typedef` | 裸 `enum` | 裸 `new` | 裸 `delete` | C 字符串函数 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `src/airui/core` | 57 | 0 | 0 | 0 | 0 | 0 | 3 |
+| `src/airui/platform/win32` | 46 | 0 | 0 | 3 | 2 | 2 | 10 |
+| `src/airui/platform/skia` | 9 | 0 | 5 | 0 | 7 | 7 | 2 |
+| `src/core` | 15 | 5 | 0 | 2 | 0 | 0 | 11 |
+| `src/pages` | 7 | 0 | 0 | 2 | 0 | 0 | 4 |
+| `src/gallery` | 4 | 0 | 0 | 3 | 0 | 0 | 2 |
+| `src/toolbox` | 10 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `tests` + `tests/skia_contract` | 39 | 0 | 1 | 7 | 4 | 0 | 0 |
+| `tools/diagnostics` | 8 | 0 | 0 | 0 | 0 | 0 | 4 |
+| `src/pluginapi` | 2 | 3 | 25 | 0 | 0 | 0 | 0 |
+
+读数说明：
+
+- `src/pluginapi` 的 `NULL` / `typedef`、`src/core` 的 5 处 `NULL` 全是
+  契约或 SQL（见 §1.1），**不是债务**。
+- Skia 的 5 处 `typedef` 全在 `SkiaPluginAbi.h`（C 函数表），同样豁免。
+- 真正的债务集中在：字符串格式化（约 36 处）、Skia 帧池的裸
+  `new/delete`（有意池化，但要收进 RAII 对象）、少量裸 `enum`、
+  以及「自由函数 + 结构体」的模块 API。
+
+---
+
+## 3. 分批计划
+
+### B1 语言层与所有权（零行为变化）— 已完成（2026-11-30）
+
+- `std::unique_ptr<T>(new T(...))` / `.reset(new T(...))` /
+  `emplace_back(new T(...))` → `std::make_unique<T>(...)`：
+  `ToolLoader`、`CollectorPluginHost`、`Canvas`、`Shell`、`DeclarativeJson`、
+  `SkiaSurface`、`PaintProviders`、`gallery/main`。
+- `App::RefreshWorker` 的 `RefreshResult` 改为 `unique_ptr`，成功
+  `PostMessage` 后 `release()`，失败/退出自动回收。
+- `NULL` → `nullptr`：`tests/test_ui.cpp`、`tools/diagnostics/*.cpp`、
+  `scripts/probe_cjk.cpp`，以及两处注释。SQL 与 ABI 头未动。
+- `ToolCatalog` 从「自由函数 + 外部快照」改为类：`Rebuild` / `Groups` /
+  `Find` 内聚，调用方不再自己拼排序规则。
+- 验证：x64 全量构建、`ctest` 34/34、x86 `airecord` + `test_tool_registry`、
+  core-clean 57/0、公共头 45/228。
+
+### B2 字符串与缓冲区（零行为变化）
+
+目标：把「固定 `wchar_t[]` + `swprintf_s` / `wcscpy_s` / `wsprintfW`」
+改为 `std::wstring`。
+
+- 先加一个内部 helper（例如 `src/core/Format.h` 已有的字符串工具扩展）：
+  `std::wstring Format(const wchar_t* fmt, ...)`，只在 `.cpp` 使用，
+  返回 `std::wstring`，避免每个调用点自己算缓冲区大小。
+- 迁移点（按目录）：`src/core/Format.cpp`、`Database.cpp`、`SysInfo.cpp`、
+  `App.cpp`、`src/pages/ClipsPage.cpp`、`ConfigPage.cpp`、
+  `src/airui/platform/win32/Accessibility.cpp`、`TestShell.cpp`、
+  `src/airui/platform/skia/airui/SkiaPainter.cpp`、`src/gallery/GalleryDraw.cpp`。
+- 路径拼接（`wcscat_s`）统一改 `std::wstring` + `+=`，或抽
+  `LogPath(const wchar_t* name)` 辅助函数。
+- 验收：日志文本逐字不变（`client.log` 抽样比对）；`ctest` 全绿；
+  像素测试不变。
+
+### B3 生命周期与池化（低风险，需针对性测试）
+
+- Skia 帧池：`SkiaPlugin.cpp` / `SkiaSurface.cpp` 的裸 `new/delete frame`
+  收进一个 `FramePool` 类（`Acquire` / `Release` / 析构统一清理），
+  保持「进程内复用、不跨模块释放」的既有语义。
+- Skia 的 `static X* = new X`（进程级单例）改为函数内 `static X`，
+  或保留并在注释里写明「刻意不析构」；二选一必须先验证退出路径不崩。
+- `Controls.cpp` 的 `BtnState*` 目前挂在 `SetPropW` 上：改为
+  `std::unique_ptr<BtnState>` + `property` 只存 `get()`，或改成
+  `std::unordered_map<HWND, std::unique_ptr<BtnState>>`（二选一，
+  后者能一并消掉 `RemovePropW` 的所有权歧义）。
+- **保留**：`Accessibility.cpp` 的 `delete this` 是 COM 引用计数契约；
+  `App.cpp` 的 `release()` 是跨线程消息所有权移交。
+
+### B4 模块 API 形状（按模块，先易后难）
+
+- `ToolManifest`：内部 JSON 解析的 `Cursor` + `ParseXxx` 自由函数收进
+  匿名命名空间的 `Parser` 类（对外 `ToolManifest::Parse` 不变）。
+- `src/toolbox` 其余模块已按类组织；新增模块照 `ToolCatalog` 写。
+- `src/ipc` / `src/agent` / `src/pages`：逐个评估「自由函数 + 结构体」的
+  模块边界；只改行为内聚，不动消息/协议。
+- **例外**：core `Paint*` 保持自由函数（§1.1）。
+
+### B5 枚举与别名（公开 API 需兼容迁移）
+
+- 非 ABI 的裸 `enum` → `enum class`（`Accessibility.h`、`DrawCall.h`、
+  `ClipsPage.h` 等），逐个核对调用点；公开 API 变更要同步文档。
+- 非 ABI 的 `typedef` → `using`（`tests/skia_contract/SkiaApiMock.h` 等）。
+- 新代码禁止新增裸 `enum` / `typedef` / `NULL` / 固定缓冲格式化。
+
+### B6 平台边界（长期）
+
+- Win32 调用本身保持 C API；但每个边界函数只做「强类型 ↔ 原生句柄」
+  转换，业务代码不出现 `HWND` / `HDC` 字面量（与 §5 平台层剥离同向）。
+- 新增 Win32 消息处理时，桥接函数写在 `.cpp`，公开头保持默认约定
+  （见 `AGENTS.md` 批次 14）。
+
+---
+
+## 4. 每批验收
+
+与 `AGENTS.md` §3 一致：
+
+- `cmake --build build --config Release` 退出 0；
+- `ctest --test-dir build -C Release` 全绿（当前 34/34）；
+- x86：`cmake --build build-x86 --config Release --target airecord`；
+- `scripts/check-core-clean.ps1` PASSED；
+- `scripts/check-public-headers-clean.ps1` PASSED；
+- 涉及像素/控件外观的批次额外跑 `test_paint_compare` / `test_paint_frame`。
+
+---
+
+## 5. 新增代码的评审清单
+
+- 这个模块的状态和行为是否在同一个类里？是否只是「自由函数 + struct」？
+- 资源是否由 RAII 管理？有没有裸 `new/delete` 逃出构造函数/析构函数？
+- 字符串是否用 `std::wstring/string`？有没有固定缓冲 + `swprintf_s`？
+- 空指针是否 `nullptr`？类型别名是否 `using`？新枚举是否 `enum class`？
+- 平台类型是否只出现在 `.cpp` / internal 头？公开头是否仍然零平台 token？
+- 跨 DLL 的边界是否仍然是 POD / 整数 / `const char*`（不传 STL/虚表）？

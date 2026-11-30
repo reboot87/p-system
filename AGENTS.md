@@ -117,6 +117,12 @@
 - 缩进 4 空格、LF 换行、UTF-8 无 BOM（`.editorconfig` 已定义，勿改）。
 - 注释用**中文**写「为什么」，标识符用英文；不要写「显然如此」的废话注释。
 - 沿用现有命名：`PascalCase` 类型 / `camelCase` 方法 / 平台层成员 `m_xxx`。
+- **实现默认现代 C++17**：行为进类（被动数据才用 struct）、资源走 RAII
+  （`make_unique` / 析构统一释放）、字符串用 `std::wstring/string`、
+  `nullptr` / `using` / 新枚举 `enum class`。C 形状只允许留在 ABI 头、
+  Win32 边界、`.c` 诊断工具与 SQL 文本里。完整判定、审计基线、分批
+  清单见 `docs/cpp-style-modernization.md`；core 的 `Paint*` 自由函数是
+  文档化的 Bridge 设计，不在此列。
 - 不要引入新第三方依赖；不要动 `third_party/`。
 - 自绘控件**禁止缓存调色板颜色**：`WM_PAINT` 里读 `Pal()` / `Mx()`，
   否则暗色切换与 DPI 变化会失效。新增自绘控件必须遵守。
@@ -584,15 +590,26 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   负向自检：把 `SyncWindowRgn` 改成直接 return，`test_app_smoke` 立刻
   报 `TextBox region not rounded ... kind=0`，还原后通过。
 - 批次 21（2026-11-30，跟进二十四）：工具箱 v1.0 第一刀——导航投影。
-  新增平台无关 `src/toolbox/ToolCatalog.{h,cpp}`（`ToolDescriptor` /
-  `ToolNavGroup` / `BuildToolNav` / `FindToolDescriptor`）：只收 `ui`
+  新增平台无关 `src/toolbox/ToolCatalog.{h,cpp}`（`ToolCatalog` 类 +
+  `ToolDescriptor` / `ToolNavGroup`）：只收 `ui`
   上下文、可用、显式声明 `nav.label` 的条目；组按组内最小 `order`
   （同序按标题）、组内按 `(order, id)` 排序，重复扫描结果一致。
   `ToolEntry` 增加 `navGroup/navLabel/navOrder`，装载器从 manifest 复制
-  一次。本批**不接 App 导航**，`BuildToolNav` 目前只有测试调用。
+  一次。本批**不接 App 导航**，`ToolCatalog` 目前只有测试调用。
   `test_tool_registry` 新增 15 条断言。**实测**：x64 全量 `BUILD=0`、
   `ctest` 34/34；x86 `test_tool_registry` PASS；core-clean 57/0、
   公共头 45/228 PASSED。
+- 批次 22（2026-11-30）：C++ 风格现代化 B1（零行为变化）。
+  按用户评审补 `docs/cpp-style-modernization.md`：C 只允许留在 ABI 头、
+  Win32 边界、`.c` 诊断工具与 SQL 文本，其余默认现代 C++17；core 的
+  `Paint*` 自由函数按既有 Bridge 设计保留。落地：`unique_ptr(new T)` /
+  `reset(new T)` / `emplace_back(new T)` 改 `std::make_unique`
+  （ToolLoader / CollectorPluginHost / Canvas / Shell / DeclarativeJson /
+  SkiaSurface / PaintProviders / gallery）；`App::RefreshWorker` 的
+  `RefreshResult` 改 `unique_ptr` + 成功投递后 `release()`；C++ 侧
+  `NULL` 清零（SQL 与 ABI 头未动）；`ToolCatalog` 由自由函数改为类。
+  **实测**：x64 全量 `BUILD=0`、`ctest` 34/34；x86 `airecord` +
+  `test_tool_registry` 退出 0；core-clean 57/0、公共头 45/228 PASSED。
 - 平台层剥离（§ 5）**公开头阶段已全部完成**：批次 1~6 落地——`types.h` 的
   static_assert + 平台中立别名（含 `vkey::*` / `mb::*` / `dt::*`）、4 个头
   清零签名（Responsive/ThemeJson/DrawCall/Accessibility/Fonts）、15 个 Win32
