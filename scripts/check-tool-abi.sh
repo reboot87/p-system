@@ -131,6 +131,7 @@ echo "CXX $(basename "$cxx")"
 "$cxx" -std=c++17 $cxx_warn -fsyntax-only -I "$root/src" "$tmp/host.cpp"
 "$cxx" -std=c++17 $cxx_warn -fsyntax-only -I "$root/src" \
     "$root/src/toolbox/ToolManifest.cpp" \
+    "$root/src/toolbox/ToolCatalog.cpp" \
     "$root/src/toolbox/ToolRegistry.cpp"
 "$cxx" -std=c++17 $cxx_warn -fsyntax-only -I "$root/src" \
     -DAIRUI_TOOL_SAMPLE=1 "$root/samples/tool-hello/tool_hello.cpp"
