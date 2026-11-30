@@ -644,6 +644,21 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   评估后保留现状，不为「像 C++」硬加一层。
   **实测**：x64 全量 `BUILD=0`、`ctest` 34/34；x86 `airecord` +
   `test_tool_registry` 退出 0；core-clean 57/0、公共头 45/228 PASSED。
+- 批次 26（2026-11-30）：C++ 风格现代化 B5（枚举与别名）。
+  `a11y::Role` / `a11y::State` 改 `enum class`（数值逐位不变，`State`
+  显式 `: unsigned`，位测试在 `Accessibility.cpp` 边界 `static_cast`）；
+  `DrawCall::Type` 改 `enum class`（`ToString` 的 `%d` 加 cast，
+  `Canvas.cpp` / `TestShell.h` / `test_draw_calls.cpp` 调用点同步）；
+  gallery 的 `ComponentLayout::Type` 与 `Item::Kind` 改 `enum class`；
+  `test_controls_core.cpp` 的 `Op::Type` 同步。`ClipsPage.h` 的 `HotId`
+  改成私有 `static constexpr int`（它是基址 + 偏移的整数空间）；
+  `AgentHost.cpp` 的托盘菜单命令 id 改成匿名命名空间 `constexpr UINT`。
+  `SkiaApiMock.h` 的 `TCHAR` 替身改 `using`，其余 Skia 镜像枚举保持裸
+  enum（必须与真实 Skia 头一致）。
+  **复查**：`src/` 除 C ABI 头外已无裸 `enum`。
+  **实测**：x64 全量 `BUILD=0`、`ctest` 34/34；两个 Skia 语法目标、
+  x86 `airecord` + 受影响测试目标退出 0；core-clean 57/0、
+  公共头 45/228 PASSED。
 - 平台层剥离（§ 5）**公开头阶段已全部完成**：批次 1~6 落地——`types.h` 的
   static_assert + 平台中立别名（含 `vkey::*` / `mb::*` / `dt::*`）、4 个头
   清零签名（Responsive/ThemeJson/DrawCall/Accessibility/Fonts）、15 个 Win32

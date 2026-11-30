@@ -148,11 +148,31 @@
 - 验收：x64 全量构建、`ctest` 34/34、x86 `airecord` +
   `test_tool_registry`、core-clean 57/0、公共头 45/228。
 
-### B5 枚举与别名（公开 API 需兼容迁移）
+### B5 枚举与别名（公开 API 需兼容迁移）— 已完成（2026-11-30）
 
-- 非 ABI 的裸 `enum` → `enum class`（`Accessibility.h`、`DrawCall.h`、
-  `ClipsPage.h` 等），逐个核对调用点；公开 API 变更要同步文档。
-- 非 ABI 的 `typedef` → `using`（`tests/skia_contract/SkiaApiMock.h` 等）。
+- 非 ABI 的裸 `enum` → `enum class`：
+  - `a11y::Role` / `a11y::State`（`Accessibility.h`）：枚举名保留，数值
+    （原生角色 id、状态位）逐位不变；`State` 显式 `: unsigned`，位测试与
+    掩码更新在 `Accessibility.cpp` 边界各做一次 `static_cast`。
+  - `DrawCall::Type`（`DrawCall.h`）：`ToString` 的 `%d` 改
+    `static_cast<int>`；`Canvas.cpp` / `TestShell.h` / `test_draw_calls.cpp`
+    调用点改为 `DrawCall::Type::X`。
+  - `gallery::ComponentLayout::Type`（`GalleryDraw.h`）与
+    `gallery::Item::Kind`（`main.cpp`）：前者只有一个 `Card` 取值，后者
+    是画廊的组件标签；调用点全部加 `Type::` / `Kind::` 限定。
+  - 测试内部的 `Op::Type`（`test_controls_core.cpp`）同步。
+- `ClipsPage.h` 的 `HotId` 是「基址 + 偏移」的整数空间，改为私有
+  `static constexpr int` 常量；不再用裸 enum 表达可运算的 id。
+- `AgentHost.cpp` 的托盘菜单 `TrayCmd` 是交给 Win32 菜单 API 的命令 id，
+  改为匿名命名空间的 `constexpr UINT`（仍走 `AppendMenuW` / `switch`）。
+- 非 ABI 的 `typedef` → `using`：`tests/skia_contract/SkiaApiMock.h` 的
+  `TCHAR` 替身。该文件其余 `SkColorType` / `SkAlphaType` / `Width` /
+  `Slant` / `Style` / `SkPixelGeometry` 保持裸 enum，因为它们**镜像真实
+  Skia 头**的定义形状，改成 `enum class` 会破坏 mock 与真库的一致性。
+- **复查**：`src/` 下除 C ABI 头外已无裸 `enum`；`tests/` 仅
+  `SkiaApiMock.h` 的 Skia 镜像枚举。
+- 验收：x64 全量构建、`ctest` 34/34、两个 Skia 语法目标、x86
+  `airecord` + 受影响测试目标、core-clean 57/0、公共头 45/228。
 - 新代码禁止新增裸 `enum` / `typedef` / `NULL` / 固定缓冲格式化。
 
 ### B6 平台边界（长期）
