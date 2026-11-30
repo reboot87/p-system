@@ -133,14 +133,20 @@
   `test_tool_registry` + 两个 Skia 语法目标、core-clean 57/0、
   公共头 45/228。
 
-### B4 模块 API 形状（按模块，先易后难）
+### B4 模块 API 形状（按模块，先易后难）— 已完成（2026-11-30）
 
-- `ToolManifest`：内部 JSON 解析的 `Cursor` + `ParseXxx` 自由函数收进
-  匿名命名空间的 `Parser` 类（对外 `ToolManifest::Parse` 不变）。
+- `ToolManifest`：`ParseLoad` / `ParseRequires` / `ParseContextDecl` /
+  `ParseContexts` / `ParseNav` 五个自由函数收进匿名命名空间的 `Parser`
+  类，`Parser::Parse` 承载主循环，`ToolManifest::Parse` 变为薄包装。
+  对外契约、错误字符串与字段处理都未变。
 - `src/toolbox` 其余模块已按类组织；新增模块照 `ToolCatalog` 写。
-- `src/ipc` / `src/agent` / `src/pages`：逐个评估「自由函数 + 结构体」的
-  模块边界；只改行为内聚，不动消息/协议。
+- `src/ipc` / `src/agent` / `src/pages`：评估后保留现状。`ipc` 是无状态
+  协议工具（`EscapeField` / 帧编码 / 管道名），`PipeClient` / `PipeServer`
+  已经是类，硬加一层没有收益；`agent` / `pages` 的入口本就是类方法。
+  只改行为内聚，不动消息/协议。
 - **例外**：core `Paint*` 保持自由函数（§1.1）。
+- 验收：x64 全量构建、`ctest` 34/34、x86 `airecord` +
+  `test_tool_registry`、core-clean 57/0、公共头 45/228。
 
 ### B5 枚举与别名（公开 API 需兼容迁移）
 

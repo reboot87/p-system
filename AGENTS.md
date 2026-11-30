@@ -635,6 +635,15 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   **实测**：x64 全量 `BUILD=0`、`ctest` 34/34；x86 `airecord` +
   `test_tool_registry` + 两个 Skia 语法目标退出 0；core-clean 57/0、
   公共头 45/228 PASSED。
+- 批次 25（2026-11-30）：C++ 风格现代化 B4（模块 API 形状）。
+  `ToolManifest.cpp` 的 `ParseLoad` / `ParseRequires` / `ParseContextDecl` /
+  `ParseContexts` / `ParseNav` 五个自由函数收进匿名命名空间的 `Parser`
+  类，`Parser::Parse` 承载主循环，`ToolManifest::Parse` 变成薄包装；对外
+  契约与错误文本不变。`src/ipc`（无状态协议工具）、`PipeClient` /
+  `PipeServer`（已是类）、`src/agent` 与 `src/pages`（入口本就是类方法）
+  评估后保留现状，不为「像 C++」硬加一层。
+  **实测**：x64 全量 `BUILD=0`、`ctest` 34/34；x86 `airecord` +
+  `test_tool_registry` 退出 0；core-clean 57/0、公共头 45/228 PASSED。
 - 平台层剥离（§ 5）**公开头阶段已全部完成**：批次 1~6 落地——`types.h` 的
   static_assert + 平台中立别名（含 `vkey::*` / `mb::*` / `dt::*`）、4 个头
   清零签名（Responsive/ThemeJson/DrawCall/Accessibility/Fonts）、15 个 Win32
