@@ -296,6 +296,8 @@ sk_sp<SkTypeface> MakeFace(const wchar_t* family, int weight, int cell)
 
 const SharedFaces& GetSharedFaces()
 {
+    // Deliberately leaked, like GetTextCache(): a static destructor would
+    // run while the plugin DLL unloads, when Skia's own code may be gone.
     static const SharedFaces* faces = new SharedFaces([] {
         SharedFaces f;
 #if defined(_WIN32)
@@ -606,7 +608,9 @@ struct Calibration
 
 const Calibration& GetCalibration(void* nativeDc)
 {
-    static Calibration* cal = new Calibration();   // process lifetime
+    // Deliberately leaked for the same reason: process-lifetime Skia state
+    // must not be destroyed during DLL unload.
+    static Calibration* cal = new Calibration();
 
 #if defined(_WIN32) && (!defined(AIRUI_SKIA_MOCK) || defined(AIRUI_SKIA_MOCK_WINPORT))
     HDC dc = nativeDc ? static_cast<HDC>(nativeDc) : GetDC(nullptr);
@@ -1120,7 +1124,7 @@ struct SkiaPainter::Impl
 };
 
 SkiaPainter::SkiaPainter(SkCanvas* canvas, void* nativeDc)
-    : m(new Impl(canvas, nativeDc)) {}
+    : m(std::make_unique<Impl>(canvas, nativeDc)) {}
 
 SkiaPainter::~SkiaPainter() = default;
 

@@ -20,7 +20,9 @@
 
 #include <atomic>
 #include <cstring>
+#include <memory>
 #include <string>
+#include <utility>
 
 namespace air {
 namespace ui {
@@ -317,86 +319,106 @@ namespace {
 // 换肤 / 开帧只允许 UI 线程调用（见 Theme.cpp 的同名不变式）。busy 仍是
 // 原子位，这样即便未来单线程假设被打破，也不会出现两个线程通过同一帧
 // 的 CAS 同时拿到一个槽位。
-struct FrameSlot
+class FramePool
 {
-    SkiaFrame*        frame = nullptr;
-    std::atomic<bool> busy  = false;
+public:
+    SkiaFrame* Acquire(void* nativeSurface, const Rect& bounds);
+    void       Release(SkiaFrame* frame);
+
+private:
+    struct Slot
+    {
+        std::unique_ptr<SkiaFrame> frame;
+        std::atomic<bool>          busy{false};
+    };
+
+    // CAS 认领一个槽位：busy 从 false 原子翻转为 true。返回 true 表示
+    // 本线程赢得了该槽位。
+    static bool Claim(Slot& slot)
+    {
+        bool expected = false;
+        return slot.busy.compare_exchange_strong(expected, true);
+    }
+
+    static constexpr int kSize = 3;
+    Slot m_slots[kSize];
 };
 
-constexpr int kFramePoolSize = 3;
-FrameSlot g_frames[kFramePoolSize];
-
-// CAS 认领一个槽位：busy 从 false 原子翻转为 true。返回 true 表示本线程
-// 赢得了该槽位。
-bool ClaimSlot(FrameSlot& slot)
+FramePool& FrameStore()
 {
-    bool expected = false;
-    return slot.busy.compare_exchange_strong(expected, true);
+    // 进程级池：刻意不析构。SkiaFrame 的析构会 Present()，而进程退出时
+    // GDI / Skia 可能已经拆解，届时销毁会踩空；交给操作系统回收。
+    static FramePool* pool = new FramePool();
+    return *pool;
 }
 
-} // namespace
-
-SkiaFrame* AcquireSkiaFrame(void* nativeSurface, const Rect& bounds)
+SkiaFrame* FramePool::Acquire(void* nativeSurface, const Rect& bounds)
 {
     if (!nativeSurface || bounds.Width() <= 0 || bounds.Height() <= 0) return nullptr;
 
     // 换肤 / 开帧只允许 UI 线程调用。认领一律走 CAS：busy 是原子位，
     // 即便未来出现跨线程开帧，两个线程也不可能同时拿到同一槽位。
-    for (FrameSlot& slot : g_frames) {
+    for (Slot& slot : m_slots) {
         if (slot.frame &&
             slot.frame->Width()  == bounds.Width() &&
             slot.frame->Height() == bounds.Height() &&
-            ClaimSlot(slot)) {
+            Claim(slot)) {
             slot.frame->BeginFrame(nativeSurface, bounds, false);
-            return slot.frame;
+            return slot.frame.get();
         }
     }
 
-    SkiaFrame* fresh = new SkiaFrame(nativeSurface, bounds);   // clears on creation
-    if (!fresh->Valid()) {
-        delete fresh;
-        return nullptr;
-    }
-    for (FrameSlot& slot : g_frames) {
-        if (!slot.frame && ClaimSlot(slot)) {
-            slot.frame = fresh;
-            return fresh;
+    auto fresh = std::make_unique<SkiaFrame>(nativeSurface, bounds);  // clears on creation
+    if (!fresh->Valid()) return nullptr;
+    for (Slot& slot : m_slots) {
+        if (!slot.frame && Claim(slot)) {
+            slot.frame = std::move(fresh);
+            return slot.frame.get();
         }
     }
-    // Pool full: an idle frame only holds stale pixels.
-    for (FrameSlot& slot : g_frames) {
-        if (ClaimSlot(slot)) {
-            delete slot.frame;
-            slot.frame = fresh;
-            return fresh;
+    // Pool full: an idle frame only holds stale pixels. The slot is
+    // claimed exclusively, so replacing it frees the old frame here.
+    for (Slot& slot : m_slots) {
+        if (Claim(slot)) {
+            slot.frame = std::move(fresh);
+            return slot.frame.get();
         }
     }
-    delete fresh;
     return nullptr;
 }
 
-void ReleaseSkiaFrame(SkiaFrame* frame)
+void FramePool::Release(SkiaFrame* frame)
 {
     if (!frame) return;
     // A frame whose surface failed to open must not go back into the
     // pool: every later Acquire would hand out a painter that cannot
     // draw. Drop it instead.
     const bool usable = frame->Valid();
-    for (FrameSlot& slot : g_frames) {
-        if (slot.frame == frame) {
-            // 归还 / 丢弃都走原子 store，维持与 ClaimSlot 一致的单线程
+    for (Slot& slot : m_slots) {
+        if (slot.frame.get() == frame) {
+            // 归还 / 丢弃都走原子 store，维持与 Claim 一致的单线程
             // 读语义。丢弃分支同时清 busy，让空槽可被下一次开帧复用。
             slot.busy.store(false);
-            if (usable) {
-                // 帧继续驻留池中，供下一次同尺寸开帧复用。
-            } else {
-                slot.frame = nullptr;
-                delete frame;
-            }
+            if (!usable) slot.frame.reset();
             return;
         }
     }
-    delete frame;        // never pooled: an off-screen frame
+    // Never pooled: an off-screen frame created by the plugin's C ABI.
+    // `delete` is the matching deleter for the raw pointer handed across
+    // that boundary (the host only knows the C function table).
+    delete frame;
+}
+
+} // namespace
+
+SkiaFrame* AcquireSkiaFrame(void* nativeSurface, const Rect& bounds)
+{
+    return FrameStore().Acquire(nativeSurface, bounds);
+}
+
+void ReleaseSkiaFrame(SkiaFrame* frame)
+{
+    FrameStore().Release(frame);
 }
 
 // Forwards to a pooled frame so it can be handed out as a plain

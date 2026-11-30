@@ -4,6 +4,8 @@
 #include "airui/Theme.h"
 #include <commctrl.h>
 #include <dwmapi.h>
+#include <memory>
+#include <unordered_map>
 
 #pragma comment(lib, "comctl32.lib")
 #pragma comment(lib, "dwmapi.lib")
@@ -20,16 +22,6 @@ inline Rect FromWinRect(const RECT& r) { return Rect{ r.left, r.top, r.right, r.
 
 namespace air {
 namespace ui {
-
-// ============================================================
-// 通用小工具
-// ============================================================
-namespace {
-
-// 窗口属性名（用字符串，静态库场景无需 RegisterWindowMessage）
-constexpr const wchar_t* kPropBtn         = L"AirUi.Button";
-
-} // namespace
 
 // ============================================================
 // 输入框辅助
@@ -80,10 +72,40 @@ struct BtnState
     bool     pressed = false;
 };
 
-BtnState* BtnOf(HWND h)
+// 按钮状态按窗口句柄归本对象所有。旧实现把裸指针挂在 SetPropW 上，
+// 所有权散落在 AttachButton / WM_NCDESTROY / DetachButton 三处；改用
+// map 后只有 erase 一处释放，窗口销毁或显式 detach 都不会漏。
+class ButtonStates
 {
-    return (BtnState*)GetPropW(h, kPropBtn);
+public:
+    BtnState* Attach(HWND hwnd, BtnStyle style)
+    {
+        auto& state = m_states[hwnd];
+        if (!state) state = std::make_unique<BtnState>();
+        state->style = style;
+        return state.get();
+    }
+
+    BtnState* Find(HWND hwnd) const
+    {
+        auto it = m_states.find(hwnd);
+        return it == m_states.end() ? nullptr : it->second.get();
+    }
+
+    void Detach(HWND hwnd) { m_states.erase(hwnd); }
+
+private:
+    std::unordered_map<HWND, std::unique_ptr<BtnState>> m_states;
+};
+
+// 只在 UI 线程访问（子类化过程与 Attach/Detach 同线程），无需加锁。
+ButtonStates& Buttons()
+{
+    static ButtonStates states;
+    return states;
 }
+
+BtnState* BtnOf(HWND h) { return Buttons().Find(h); }
 
 LRESULT CALLBACK BtnProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam,
                          UINT_PTR idSub, DWORD_PTR)
@@ -119,8 +141,7 @@ LRESULT CALLBACK BtnProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam,
         break;
     case WM_NCDESTROY:
         RemoveWindowSubclass(hwnd, &BtnProc, idSub);
-        RemovePropW(hwnd, kPropBtn);
-        delete s;
+        Buttons().Detach(hwnd);
         break;
     }
     return DefSubclassProc(hwnd, msg, wParam, lParam);
@@ -133,8 +154,7 @@ void AttachButton(HWND button, BtnStyle style)
     if (!button || !IsWindow(button)) return;
     BtnState* s = BtnOf(button);
     if (!s) {
-        s = new BtnState();
-        SetPropW(button, kPropBtn, (HANDLE)s);
+        s = Buttons().Attach(button, style);
         SetWindowSubclass(button, &BtnProc, 0xB1, 0);
     }
     s->style = style;
@@ -143,10 +163,8 @@ void AttachButton(HWND button, BtnStyle style)
 void DetachButton(HWND button)
 {
     if (!button || !IsWindow(button)) return;
-    BtnState* s = BtnOf(button);
-    RemovePropW(button, kPropBtn);
     RemoveWindowSubclass(button, &BtnProc, 0xB1);
-    delete s;
+    Buttons().Detach(button);
 }
 
 bool IsButtonHover(HWND button)
