@@ -590,6 +590,11 @@ void TestChoiceAndDisplay()
     StepsState steps; steps.steps = { L"1", L"2", L"3" };
     Check(StepAt(Rect(0, 0, 400, 80), steps, M(), Point{900, 900}) == -1,
           "StepAt: outside is -1");
+    // unit=8 -> pad=8, inner=384, cw=128: cells are [8,136) [136,264) [264,392).
+    Check(StepAt(Rect(0, 0, 400, 80), steps, M(), Point{135, 40}) == 0,
+          "StepAt: pixel left of the column edge is in the left cell");
+    Check(StepAt(Rect(0, 0, 400, 80), steps, M(), Point{136, 40}) == 1,
+          "StepAt: shared column edge belongs to the right cell (half-open)");
 }
 
 // ------------------------------------------------------------

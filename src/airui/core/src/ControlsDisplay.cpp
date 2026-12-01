@@ -281,7 +281,8 @@ int Steps::StepAt(const Metrics& mx, Point pt) const
     if (rc.Empty() || !rc.Contains(pt)) return -1;
     const StepsGeo geo = MeasureSteps(rc, st, mx);
     for (int i = 0; i < geo.n; ++i) {
-        if (geo.cells[static_cast<std::size_t>(i)].Contains(pt)) return i;
+        // 相邻列共享边界：半开区间让每个像素只归一格（否则边界归左列）。
+        if (geo.cells[static_cast<std::size_t>(i)].ContainsOpen(pt)) return i;
     }
     return -1;
 }
