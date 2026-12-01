@@ -18,40 +18,23 @@ inline HDC Dc(air::ui::DeviceContextHandle h)
     return reinterpret_cast<HDC>(h);
 }
 
-inline RECT NativeRect(const air::ui::Rect& r)
-{
-    return RECT{ r.left, r.top, r.right, r.bottom };
-}
-
-inline air::ui::Rect NeutralRect(const RECT& r)
-{
-    return air::ui::Rect{ r.left, r.top, r.right, r.bottom };
-}
-
-inline POINT NativePoint(const air::ui::Point& p)
-{
-    return POINT{ p.x, p.y };
-}
-
+// Hit testing and geometry stay on the neutral Rect, so pages follow the same
+// closed-interval rule as every other self-drawn control. Empty rects never
+// hit (a zero-area rect would otherwise contain the single point at its
+// top-left corner).
 inline bool Hit(const air::ui::Rect& r, const air::ui::Point& p)
 {
-    RECT native = NativeRect(r);
-    POINT pt = NativePoint(p);
-    return PtInRect(&native, pt) != FALSE;
+    return !r.Empty() && r.Contains(p);
 }
 
 inline void Inflate(air::ui::Rect& r, int dx, int dy)
 {
-    RECT native = NativeRect(r);
-    InflateRect(&native, dx, dy);
-    r = NeutralRect(native);
+    r = r.Inflated(dx, dy);
 }
 
 inline void Offset(air::ui::Rect& r, int dx, int dy)
 {
-    RECT native = NativeRect(r);
-    OffsetRect(&native, dx, dy);
-    r = NeutralRect(native);
+    r = r.Offset(dx, dy);
 }
 
 } // namespace detail

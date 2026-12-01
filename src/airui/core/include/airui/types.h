@@ -57,9 +57,13 @@ struct Rect
     // Contains: closed on all four sides, [left, right] x [top, bottom].
     // The right/bottom edge pixel still belongs to this rect, which is
     // what an interactive hit test wants (clicking the last pixel of a
-    // button must hit the button). This is also the rule the native
-    // backends use, so pages get identical behaviour before and after
-    // the platform boundary is crossed.
+    // button must hit the button). Some platform toolkits instead treat
+    // the right/bottom edge as exclusive, so this is deliberately one
+    // pixel more generous than that convention. Every hit test in this
+    // codebase routes through this method, so a page gets the same answer
+    // no matter which layer is asked. Degenerate (empty) rects must be
+    // rejected by the caller: Contains reports true for the single point
+    // at [left, top] of a zero-area rect.
     //
     // ContainsOpen: half-open, [left, right) x [top, bottom). Use this
     // when partitioning a surface into adjacent cells, so a shared edge

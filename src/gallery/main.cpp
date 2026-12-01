@@ -22,16 +22,11 @@ using namespace air::ui;
 
 namespace {
 
-// App-layer adapters: the public AirUI API is platform-neutral, but the
-// gallery keeps the native hit-test convention (the platform widgets use
-// the same one), so the boundary conversions live in one place.
-inline RECT NativeRect(const Rect& r) { return RECT{ r.left, r.top, r.right, r.bottom }; }
-inline POINT NativePoint(const Point& p) { return POINT{ p.x, p.y }; }
+// App-layer helper: hit testing uses the same closed-interval rule as the
+// platform-neutral Rect, so the gallery and the platform widgets agree.
 inline bool HitRect(const Rect& r, const Point& p)
 {
-    RECT native = NativeRect(r);
-    POINT pt = NativePoint(p);
-    return PtInRect(&native, pt) != FALSE;
+    return !r.Empty() && r.Contains(p);
 }
 
 // Page focus ids start at 100; layer ids start at 200 so a pointer

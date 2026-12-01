@@ -12,15 +12,6 @@
 
 namespace air {
 namespace ui {
-namespace {
-// Convert the platform-neutral Rect to the native rectangle at the boundary.
-inline RECT ToRect(const Rect& r) { return RECT{ r.left, r.top, r.right, r.bottom }; }
-} // namespace
-} // namespace ui
-} // namespace air
-
-namespace air {
-namespace ui {
 
 // ============================================================
 // 输入框辅助
@@ -380,9 +371,8 @@ void NavBar::Paint(DeviceContextHandle dc, const Fonts& fonts)
 
 int NavBar::HitTest(Point pt) const
 {
-    POINT native = { pt.x, pt.y };
     for (auto& ir : m_items)
-        if (PtInRect(&ToRect(ir.rc), native)) return ir.id;
+        if (!ir.rc.Empty() && ir.rc.Contains(pt)) return ir.id;
     return -1;
 }
 

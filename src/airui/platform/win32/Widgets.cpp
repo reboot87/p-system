@@ -2105,9 +2105,10 @@ MessageResult CustomProc(WindowHandle hwndH, MessageId msg, MessageWParam wParam
             ReleaseCapture();
             InvalidateRect(HwndOfWidget(hwnd), nullptr, FALSE);
             // 点在框外松手 = 取消（桌面按钮语义）
-            RECT rc; GetClientRect(HwndOfWidget(hwnd), &rc);
-            POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
-            if (PtInRect(&rc, pt)) {
+            RECT nativeRc; GetClientRect(HwndOfWidget(hwnd), &nativeRc);
+            const Rect rc = FromWinRect(nativeRc);
+            const Point pt{ (short)LOWORD(lParam), (short)HIWORD(lParam) };
+            if (!rc.Empty() && rc.Contains(pt)) {
                 auto cb = self->m_click;
                 if (cb) cb();
             }

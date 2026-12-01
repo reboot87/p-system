@@ -128,7 +128,9 @@ int main()
         Check(Same(wide.rect, 20, 0, 60, 30), "col: Center centers preferred width");
     }
 
-    // ---- hit testing: one boundary rule, shared with the native backend ----
+    // ---- hit testing: one boundary rule for every self-drawn hit test ----
+    // (native toolkit rects treat the right/bottom edge as exclusive;
+    //  Contains is deliberately one pixel wider, see its comment in types.h)
     {
         const Rect r(0, 0, 10, 10);
         Check(r.Contains(Point{ 10, 10 }),      "contains: right/bottom edge is inside (closed)");
