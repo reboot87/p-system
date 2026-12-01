@@ -7,11 +7,106 @@
 namespace air {
 namespace ui {
 
+namespace {
+
+// 把分组压成布局输入：只要「有没有标题」和条目 id，业务字段
+// （图标 / 角标 / 禁用态）不参与几何，避免复制整份导航。
+std::vector<NavLayoutGroup> ToLayoutGroups(const std::vector<ShellNavGroup>& groups)
+{
+    std::vector<NavLayoutGroup> out;
+    out.reserve(groups.size());
+    for (const auto& g : groups)
+    {
+        NavLayoutGroup lg;
+        lg.hasTitle = !g.title.empty();
+        lg.itemIds.reserve(g.items.size());
+        for (const auto& it : g.items) lg.itemIds.push_back(it.id);
+        out.push_back(std::move(lg));
+    }
+    return out;
+}
+
+} // namespace
+
+NavLayoutStyle CompactNavStyle()
+{
+    NavLayoutStyle s;
+    s.topPad       = 10;
+    s.leftPad      = 8;
+    s.rightPad     = 8;
+    s.titleLeft    = 14;
+    s.titleRight   = 8;
+    s.titleH       = 24;
+    s.titleAdvance = 24;
+    s.itemGap      = 0;
+    s.groupGap     = 6;
+    s.bottomPad    = 0;
+    return s;
+}
+
+NavLayoutStyle RoomyNavStyle(const Metrics& mx)
+{
+    NavLayoutStyle s;
+    s.topPad       = mx.unit * 2;
+    s.leftPad      = mx.unit * 2;
+    s.rightPad     = mx.unit;
+    s.titleLeft    = mx.unit;
+    s.titleRight   = mx.unit;
+    s.titleH       = 18;
+    s.titleAdvance = 18 + mx.unit;
+    s.itemGap      = mx.unit;
+    s.groupGap     = mx.unit * 2;
+    s.bottomPad    = mx.unit * 2;
+    return s;
+}
+
+NavLayout ComputeNavLayout(const Rect& navRect,
+                           const std::vector<NavLayoutGroup>& groups,
+                           const Metrics& mx,
+                           const NavLayoutStyle& style,
+                           int scroll)
+{
+    NavLayout out;
+    if (navRect.Empty()) return out;
+
+    const int itemH = mx.rowH > 0 ? mx.rowH : 1;
+    int y = navRect.top + style.topPad;   // 绝对 y，滚动只影响绘制 / 命中矩形
+    for (const auto& g : groups)
+    {
+        if (g.hasTitle)
+        {
+            out.titleRects.push_back(Rect{ navRect.left + style.titleLeft,
+                                           y - scroll,
+                                           navRect.right - style.titleRight,
+                                           y - scroll + style.titleH });
+            y += style.titleAdvance;
+        }
+        else
+        {
+            out.titleRects.push_back(Rect{});
+        }
+        for (int id : g.itemIds)
+        {
+            out.itemRects.push_back(Rect{ navRect.left + style.leftPad,
+                                          y - scroll,
+                                          navRect.right - style.rightPad,
+                                          y - scroll + itemH });
+            out.itemIds.push_back(id);
+            y += itemH + style.itemGap;
+        }
+        y += style.groupGap;
+    }
+    out.contentH = (y - navRect.top) + style.bottomPad;
+    return out;
+}
+
 void ShellCore::SetNavGroups(std::vector<ShellNavGroup> groups)
 {
     m_groups = std::move(groups);
+    m_layoutGroups = ToLayoutGroups(m_groups);
     m_navItemRects.clear();
     m_navItemIds.clear();
+    m_navTitleRects.clear();
 }
 
 void ShellCore::SetActiveNav(int id)
@@ -59,25 +154,14 @@ void ShellCore::LayoutNav(const Metrics& mx)
 {
     m_navItemRects.clear();
     m_navItemIds.clear();
+    m_navTitleRects.clear();
     m_navContentH = 0;
     if (m_navRect.Empty()) return;
 
-    const int pad   = mx.unit * 2;
-    const int itemH = mx.rowH;
-    int y = pad;                            // 相对导航区顶部的内容坐标
-    for (const auto& g : m_groups)
-    {
-        if (!g.title.empty()) y += 18 + mx.unit;
-        for (const auto& it : g.items)
-        {
-            m_navItemRects.push_back(
-                Rect{ pad, y, (m_navRect.right - m_navRect.left) - mx.unit, y + itemH });
-            m_navItemIds.push_back(it.id);
-            y += itemH + mx.unit;
-        }
-        y += mx.unit * 2;
-    }
-    m_navContentH = y + pad;
+    // 先按未滚动的位置量内容高度：滚动只平移矩形，不改变总高。
+    const NavLayoutStyle style = RoomyNavStyle(mx);
+    NavLayout lay = ComputeNavLayout(m_navRect, m_layoutGroups, mx, style, 0);
+    m_navContentH = lay.contentH;
 
     // 可视高度 = 导航区高度，超出部分通过滚动查看
     const int viewH = (m_navRect.bottom - m_navRect.top);
@@ -86,14 +170,12 @@ void ShellCore::LayoutNav(const Metrics& mx)
     if (m_navScroll > m_navScrollMax) m_navScroll = m_navScrollMax;
     if (m_navScroll < 0) m_navScroll = 0;
 
-    // 转成屏幕坐标（减去滚动偏移）
-    for (auto& r : m_navItemRects)
-    {
-        r.left   += m_navRect.left;
-        r.right  += m_navRect.left;
-        r.top    += m_navRect.top - m_navScroll;
-        r.bottom += m_navRect.top - m_navScroll;
-    }
+    if (m_navScroll > 0)
+        lay = ComputeNavLayout(m_navRect, m_layoutGroups, mx, style, m_navScroll);
+
+    m_navItemRects  = std::move(lay.itemRects);
+    m_navItemIds    = std::move(lay.itemIds);
+    m_navTitleRects = std::move(lay.titleRects);
 }
 
 void ShellCore::ScrollNav(int delta)
@@ -189,26 +271,22 @@ void ShellCore::PaintNav(IPainter& painter, const Palette& pal, const Metrics& m
     painter.FillRect(m_navRect, pal.sidebar);
     painter.StrokeRect(m_navRect, pal.border, 1);
 
-    const int pad = mx.unit * 2;
-    const int itemH = mx.rowH;
-    int y = m_navRect.top + pad - m_navScroll;   // 组标题跟随滚动
+    // 矩形全部来自 LayoutNav：同一套算法，滚动 / DPI 都与命中一致。
     size_t idx = 0;
-    for (const auto& g : m_groups)
+    for (size_t gi = 0; gi < m_groups.size(); ++gi)
     {
+        const ShellNavGroup& g = m_groups[gi];
         if (!g.title.empty())
         {
-            Rect grc{ m_navRect.left + mx.unit, y, m_navRect.right - mx.unit, y + 18 };
-            if (!clip || Overlaps(*clip, grc))
+            const Rect grc = (gi < m_navTitleRects.size())
+                           ? m_navTitleRects[gi] : Rect{};
+            if (!grc.Empty() && (!clip || Overlaps(*clip, grc)))
                 painter.Text(grc,(g.title).c_str(), (g.title).size(),FontRole::Meta,pal.textSub,0);
-            y += 18 + mx.unit;
         }
         for (const auto& it : g.items)
         {
-            Rect irc = (idx < m_navItemRects.size())
-                     ? m_navItemRects[idx]
-                     : Rect{ m_navRect.left + pad, y, m_navRect.right - mx.unit, y + itemH };
-            ++idx;
-            y += itemH + mx.unit;
+            if (idx >= m_navItemRects.size()) break;
+            const Rect irc = m_navItemRects[idx++];
 
             if (irc.bottom < m_navRect.top || irc.top > m_navRect.bottom) continue;
             // 只重绘与脏区相交的行：一次单项 hover 不该重排整根导航。
@@ -244,7 +322,6 @@ void ShellCore::PaintNav(IPainter& painter, const Palette& pal, const Metrics& m
                 painter.Text(brc,(it.badge).c_str(), (it.badge).size(),FontRole::Meta,it.badgeOk ? pal.ok : pal.error,0);
             }
         }
-        y += mx.unit * 2;
     }
     painter.PopClip();
 }

@@ -1,6 +1,7 @@
 #include "internal/Controls.h"
 #include "internal/Canvas.h"
 #include "internal/Gfx.h"
+#include "airui/ShellCore.h"
 #include "airui/Theme.h"
 #include <commctrl.h>
 #include <dwmapi.h>
@@ -269,29 +270,39 @@ void NavBar::RebuildRects()
     m_items.clear();
     m_groupsRect.clear();
 
-    const Metrics& m = Mx();
-    const int padX = 8;
-    int y = m_side.top + 10;
-
+    // 与 ShellCore 预览共用同一套布局算法，只换参数（紧凑预设）。
+    // 以前这里是手抄的一份，改了间距就会和 core 的命中矩形对不上。
+    std::vector<NavLayoutGroup> view;
+    view.reserve(m_groups.size());
     for (auto& g : m_groups) {
-        if (!g.title.empty()) {
+        NavLayoutGroup lg;
+        lg.hasTitle = !g.title.empty();
+        for (auto& it : g.items) lg.itemIds.push_back(it.id);
+        view.push_back(std::move(lg));
+    }
+
+    const NavLayout lay = ComputeNavLayout(m_side, view, Mx(), CompactNavStyle());
+    m_contentH = lay.contentH;
+
+    // 标题 / 条目按同一遍历顺序回填（算法保证一一对应）。
+    size_t ii = 0;
+    for (size_t gi = 0; gi < m_groups.size(); ++gi) {
+        NavGroup& g = m_groups[gi];
+        if (!g.title.empty() && gi < lay.titleRects.size()) {
             GroupRect gr;
             gr.title = g.title;
-            gr.rc = { m_side.left + 14, y, m_side.right - 8, y + 24 };
+            gr.rc    = lay.titleRects[gi];
             m_groupsRect.push_back(gr);
-            y += 24;
         }
         for (auto& it : g.items) {
+            if (ii >= lay.itemRects.size()) break;
             ItemRect ir;
             ir.id       = it.id;
             ir.disabled = it.disabled;
-            ir.rc = { m_side.left + padX, y, m_side.right - padX, y + m.rowH };
+            ir.rc       = lay.itemRects[ii++];
             m_items.push_back(ir);
-            y += m.rowH;
         }
-        y += 6;
     }
-    m_contentH = y - m_side.top;
 }
 
 void NavBar::Paint(DeviceContextHandle dc, const Fonts& fonts)

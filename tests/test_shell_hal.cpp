@@ -122,6 +122,44 @@ int main()
     Check(painter.fills >= 3, "core painted caption / nav / status via IPainter");
     Check(painter.texts >= 1, "core emitted text via IPainter");
 
+    // ---- shared nav layout: one algorithm, compact + roomy presets ----
+    // 默认后端的紧凑侧栏与 core-shell 预览只差参数；下面这些矩形是
+    // 历史像素的显式锁定值，改预设就必须同步改这里。
+    std::vector<NavLayoutGroup> view(2);
+    view[0].hasTitle = true;
+    view[0].itemIds  = { 11, 22 };
+    view[1].hasTitle = false;
+    view[1].itemIds  = { 33 };
+
+    const Rect sideRect{ 0, 40, 200, 600 };
+    const NavLayout compact = ComputeNavLayout(sideRect, view, mx, CompactNavStyle());
+    Check(compact.itemRects.size() == 3 && compact.titleRects.size() == 2,
+          "compact nav layout row counts");
+    Check(Same(compact.titleRects[0], 14, 50, 192, 74), "compact nav title rect");
+    Check(Same(compact.itemRects[0], 8, 74, 192, 106), "compact nav first item rect");
+    Check(Same(compact.itemRects[1], 8, 106, 192, 138), "compact nav second item rect");
+    Check(Same(compact.itemRects[2], 8, 144, 192, 176), "compact nav next-group item rect");
+    Check(compact.contentH == 142, "compact nav content height");
+
+    const NavLayout roomy = ComputeNavLayout(sideRect, view, mx, RoomyNavStyle(mx));
+    Check(Same(roomy.titleRects[0], 8, 56, 192, 74), "roomy nav title rect");
+    Check(roomy.titleRects[1].Empty(), "group without a title gets an empty rect");
+    Check(Same(roomy.itemRects[0], 16, 82, 192, 114), "roomy nav first item rect");
+    Check(Same(roomy.itemRects[1], 16, 122, 192, 154), "roomy nav second item rect");
+    Check(Same(roomy.itemRects[2], 16, 178, 192, 210), "roomy nav next-group item rect");
+    Check(roomy.contentH == 210, "roomy nav content height");
+
+    // 滚动只平移矩形，不改变内容总高。
+    const NavLayout scrolled = ComputeNavLayout(sideRect, view, mx, RoomyNavStyle(mx), 10);
+    Check(scrolled.itemRects[0].top == roomy.itemRects[0].top - 10 &&
+          scrolled.contentH == roomy.contentH, "nav scroll shifts rects only");
+
+    // ShellCore::Layout 必须用同一份算法（宽松预设）生成命中矩形。
+    Check(core.NavItemRects().size() == 2 &&
+          Same(core.NavItemRects()[0], 16, 82, 192, 114) &&
+          Same(core.NavItemRects()[1], 16, 122, 192, 154),
+          "ShellCore item rects match the shared roomy layout");
+
     // ---- a backend may have no status bar / sidebar at all ----
     core.SetShellGeometry(40, 0, 200);
     core.Layout(Rect{ 0, 0, 800, 600 });

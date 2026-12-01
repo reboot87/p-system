@@ -1481,7 +1481,12 @@ MessageResult Shell::HandleMessage(WindowHandle hwnd, MessageId msg, MessageWPar
             if (m_nav.OnMouseLeave()) navDirty = true;
         }
         // Keep the platform-free hit-test state in step with the mouse.
-        m_shellCore.SetNavHover(m_shellCore.HitTestNav(Point{ pt.x, pt.y }));
+        const int coreHover = m_shellCore.HitTestNav(Point{ pt.x, pt.y });
+        // core-shell 模式只画 ShellCore 的矩形，脏标记也必须跟它的
+        // hover 变化走；紧凑 NavBar 的几何不同，不能作为唯一依据。
+        if (m_opt.coreShell && coreHover != m_shellCore.NavHover())
+            navDirty = true;
+        m_shellCore.SetNavHover(coreHover);
 
         POINT cp = { pt.x - m_content.left, pt.y - m_content.top };
         bool contentDirty = false;
@@ -1517,6 +1522,8 @@ MessageResult Shell::HandleMessage(WindowHandle hwnd, MessageId msg, MessageWPar
         if (m_capHover) { m_capHover = 0; captionDirty = true; }
         if (m_paintBtnHover) { m_paintBtnHover = false; captionDirty = true; }
         if (m_nav.OnMouseLeave()) navDirty = true;
+        // core-shell 模式的重绘依据是 ShellCore 的 hover，不是 NavBar 的。
+        if (m_opt.coreShell && m_shellCore.NavHover() != -1) navDirty = true;
         m_shellCore.SetNavHover(-1);
         bool contentDirty = false;
         if (IPage* p = CurrentPage()) contentDirty = p->OnMouseLeave();
@@ -1557,9 +1564,12 @@ MessageResult Shell::HandleMessage(WindowHandle hwnd, MessageId msg, MessageWPar
             return 0;
         }
 
-        // 侧栏导航
+        // 侧栏导航：core-shell 模式画的是 ShellCore 的宽松几何，
+        // 必须用同一套命中矩形，否则点得中的位置和看到的位置差一行。
         if (m_opt.sidebar && pt.x < m_side.right && pt.y >= m.titleH) {
-            int id = m_nav.HitTest(FromWinPoint(pt));
+            int id = m_opt.coreShell
+                   ? m_shellCore.HitTestNav(FromWinPoint(pt))
+                   : m_nav.HitTest(FromWinPoint(pt));
             if (id >= 0 && !m_nav.IsDisabled(id)) {
                 if (FindPage(id)) SwitchPage(id);
                 else if (m_navHandler) m_navHandler(id);
