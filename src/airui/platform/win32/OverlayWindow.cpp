@@ -163,15 +163,15 @@ LRESULT OverlayWindow::Handle(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     }
 }
 
-bool OverlayWindow::Create(HWND owner, const RECT& screenRect, bool activate)
+bool OverlayWindow::Create(HWND owner, const Rect& screenRect, bool activate)
 {
     if (!RegisterOverlayClass()) return false;
     DWORD ex = WS_EX_LAYERED | WS_EX_TOOLWINDOW;
     // Toast 不该抢走编辑框的焦点；模态对话框需要键盘，必须能激活。
     if (!activate) ex |= WS_EX_NOACTIVATE;
 
-    const int w = (std::max)(1, (int)(screenRect.right - screenRect.left));
-    const int h = (std::max)(1, (int)(screenRect.bottom - screenRect.top));
+    const int w = (std::max)(1, screenRect.right - screenRect.left);
+    const int h = (std::max)(1, screenRect.bottom - screenRect.top);
     m_x = screenRect.left;
     m_y = screenRect.top;
     m_activate = activate;
@@ -193,13 +193,13 @@ void OverlayWindow::Destroy()
     m_visible = false;
 }
 
-void OverlayWindow::Move(const RECT& screenRect)
+void OverlayWindow::Move(const Rect& screenRect)
 {
     if (!m_hwnd) return;
     m_x = screenRect.left;
     m_y = screenRect.top;
-    const int w = (std::max)(1, (int)(screenRect.right - screenRect.left));
-    const int h = (std::max)(1, (int)(screenRect.bottom - screenRect.top));
+    const int w = (std::max)(1, screenRect.right - screenRect.left);
+    const int h = (std::max)(1, screenRect.bottom - screenRect.top);
     SetWindowPos(m_hwnd, nullptr, m_x, m_y, w, h,
                  SWP_NOZORDER | SWP_NOACTIVATE);
 }
@@ -353,7 +353,7 @@ void ToastManager::Resume()
     m_suspended   = false;
     m_lastOpacity = -1;      // 强制下一帧重算淡入，不沿用挂起前的透明度
     m_layer->Show(true);
-    m_layer->Move(ToWinRect(ComputeRect()));
+    m_layer->Move(ComputeRect());
     m_layer->Redraw();
 }
 
@@ -368,7 +368,7 @@ void ToastManager::EnsureLayer()
 {
     if (m_layer || !m_owner || !m_fonts) return;
     std::unique_ptr<OverlayWindow> layer(new OverlayWindow());
-    if (!layer->Create(HwndOfOverlay(m_owner), ToWinRect(ComputeRect()), false)) return;
+    if (!layer->Create(HwndOfOverlay(m_owner), ComputeRect(), false)) return;
     layer->SetMode(OverlayAlphaMode::Transparent);
     layer->SetPaint([this](HDC dc, int w, int h) { Paint(dc, w, h); });
     layer->SetEvents([this](UINT msg, WPARAM wp, LPARAM lp, MessageResult& res) {
@@ -410,7 +410,7 @@ void ToastManager::Show(const Toast& toast)
     m_suspended = false;
     m_layer->Show(true);
     m_layer->SetOpacity(0);
-    m_layer->Move(ToWinRect(ComputeRect()));
+    m_layer->Move(ComputeRect());
     m_layer->Redraw();
     m_lastOpacity = 0;
     m_hoverIndex  = -1;
@@ -511,7 +511,7 @@ bool ToastManager::OnEvent(MessageId msg, MessageWParam wp, MessageLParam lp, Me
             m_hoverClose = false;
             if (m_layer) {
                 if (m_toasts.empty()) m_layer->Show(false);
-                else { m_layer->Move(ToWinRect(ComputeRect())); m_layer->Redraw(); }
+                else { m_layer->Move(ComputeRect()); m_layer->Redraw(); }
             }
         }
         res = 0;
@@ -569,7 +569,7 @@ void ToastManager::Tick()
     GetWindowRect(m_layer->Native(), &cur);
     if (native.left != cur.left || native.top != cur.top ||
         native.right != cur.right || native.bottom != cur.bottom) {
-        m_layer->Move(native);
+        m_layer->Move(want);
         removed = true;
     }
 
@@ -611,7 +611,7 @@ void ToastManager::Reposition()
     }
     // WM_SIZE / WM_SHOWWINDOW 一到就恢复，不必等 50ms 的浮层定时器。
     if (m_suspended) Resume();
-    m_layer->Move(ToWinRect(ComputeRect()));
+    m_layer->Move(ComputeRect());
     m_layer->Redraw();
 }
 
@@ -642,7 +642,7 @@ int RunModalDialog(HWND owner, const Fonts& fonts,
                              screen.bottom - screen.top);
 
     OverlayWindow layer;
-    if (!layer.Create(owner, screen, true)) return IDCANCEL;
+    if (!layer.Create(owner, FromWinRect(screen), true)) return IDCANCEL;
     layer.SetMode(OverlayAlphaMode::Scrim);
 
     const UINT kind = flags & 0x0F;
@@ -832,7 +832,7 @@ int RunPopupMenu(HWND owner, const Fonts& fonts, POINT anchor,
     ClampInside(screen, area, 2);
 
     OverlayWindow layer;
-    if (!layer.Create(owner, screen, true)) return 0;
+    if (!layer.Create(owner, FromWinRect(screen), true)) return 0;
     layer.SetMode(OverlayAlphaMode::Transparent);
 
     const Rect rc(0, 0, w, h);

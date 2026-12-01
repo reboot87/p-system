@@ -37,7 +37,7 @@ void MoveCaretToEnd(HWND edit);
 // 按钮
 // ============================================================
 
-void DrawButton(HDC dc, const RECT& rc, const wchar_t* text,
+void DrawButton(HDC dc, const Rect& rc, const wchar_t* text,
                 const Fonts& fonts, FontRole role,
                 BtnStyle style, bool hover, bool pressed, bool disabled = false);
 
@@ -87,7 +87,7 @@ public:
     PaintDC& operator=(const PaintDC&) = delete;
 
     HDC         dc() const { return m_mem ? m_mem : m_wdc; }
-    const RECT& client() const { return m_client; }
+    const Rect& client() const { return m_client; }
     int         width()  const { return m_client.right; }
     int         height() const { return m_client.bottom; }
 
@@ -96,7 +96,7 @@ public:
     // invalidate. The GDI back-buffer path clips its drawing to this and
     // only blits this, so a hover that dirties one row no longer pays for
     // a full-window frame.
-    const RECT& update() const { return m_update; }
+    const Rect& update() const { return m_update; }
     bool        backBuffer() const { return m_mem != nullptr; }
 
     // 把内存位图整体上屏（只能调用一次；析构时若未调用会自动补一次空 EndPaint）
@@ -109,8 +109,8 @@ private:
     HDC         m_mem  = nullptr;
     HBITMAP     m_bmp  = nullptr;
     HGDIOBJ     m_old  = nullptr;
-    RECT        m_client = {};
-    RECT        m_update = {};
+    Rect        m_client = {};
+    Rect        m_update = {};
     BackBuffer* m_cache  = nullptr;   // when non-null, m_mem/m_bmp belong to it
     bool        m_began = false;
     bool        m_flushed = false;
@@ -125,7 +125,7 @@ int ItemFromPoint(HWND listbox, POINT clientPt);
 } // namespace list
 
 // EmptyState now comes from the public airui/Controls.h.
-void DrawEmptyState(HDC dc, const RECT& rc, const Fonts& fonts,
+void DrawEmptyState(HDC dc, const Rect& rc, const Fonts& fonts,
                     const EmptyState& state);
 
 // ============================================================

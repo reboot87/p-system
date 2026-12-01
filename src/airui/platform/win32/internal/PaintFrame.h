@@ -58,16 +58,16 @@ public:
 
     void Clear();
 
-    // ---- gfx::* shims: take native HFONT/COLORREF/RECT/UINT ----
-    void GfxFill(const RECT& rc, COLORREF color);
-    void GfxFillRound(const RECT& rc, COLORREF color, int radius);
-    void GfxStroke(const RECT& rc, COLORREF color, int radius, int width);
-    void GfxStrokeDashed(const RECT& rc, COLORREF color, int radius);
-    void GfxHLine(int x1, int x2, int y, COLORREF color);
-    void GfxHLineDashed(int x1, int x2, int y, COLORREF color);
-    void GfxVLine(int x, int y1, int y2, COLORREF color);
-    void GfxDot(int cx, int cy, int diameter, COLORREF color);
-    void GfxText(HFONT font, COLORREF color, const RECT& rc,
+    // ---- gfx::* shims: keep the neutral Rect / Color API ----
+    void GfxFill(const Rect& rc, Color color);
+    void GfxFillRound(const Rect& rc, Color color, int radius);
+    void GfxStroke(const Rect& rc, Color color, int radius, int width);
+    void GfxStrokeDashed(const Rect& rc, Color color, int radius);
+    void GfxHLine(int x1, int x2, int y, Color color);
+    void GfxHLineDashed(int x1, int x2, int y, Color color);
+    void GfxVLine(int x, int y1, int y2, Color color);
+    void GfxDot(int cx, int cy, int diameter, Color color);
+    void GfxText(HFONT font, Color color, const Rect& rc,
                  const wchar_t* s, UINT format);
 
     // ---- IPainter (used by CanvasPainter / ShellCore) ----
@@ -105,9 +105,9 @@ private:
 
     struct TextOp
     {
-        RECT        rc{};
+        Rect        rc{};
         HFONT       font   = nullptr;
-        COLORREF    color  = 0;
+        Color       color  = 0;
         UINT        format = 0;
         std::wstring text;
         bool        clipped = false;
@@ -118,7 +118,7 @@ private:
     Rect  CurrentClip() const;
     HFONT RoleFont(FontRole role) const;
     FontRole FontRoleOf(HFONT font) const;
-    void  RecordText(HFONT font, COLORREF color, const RECT& rc,
+    void  RecordText(HFONT font, Color color, const Rect& rc,
                      const std::wstring& s, UINT format);
 
     IPainter*          m_backend = nullptr;

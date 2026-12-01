@@ -135,7 +135,7 @@ int main()
     Check(CurrentPaintFrame() == nullptr, "no frame active by default");
 
     // ---------- 1. Plain frame: original GDI path ----------
-    gfx::Fill(s.dc, RECT{ 0, 0, 64, 32 }, RGB(255, 0, 0));
+    gfx::Fill(s.dc, Rect{ 0, 0, 64, 32 }, RGB(255, 0, 0));
     Check(s.At(8, 8) == RGB(255, 0, 0),
           "gfx::Fill draws straight to the DC with no frame");
     s.ClearWhite();
@@ -147,15 +147,15 @@ int main()
     Check(frame.Active() && CurrentPaintFrame() == &frame,
           "frame activated and visible to gfx::*");
 
-    gfx::Fill(s.dc, RECT{ 0, 0, 64, 32 }, RGB(0, 0, 255));
+    gfx::Fill(s.dc, Rect{ 0, 0, 64, 32 }, RGB(0, 0, 255));
     Check(s.At(8, 8) == RGB(255, 255, 255),
           "with a frame, gfx::Fill no longer touches the DC");
     Check(mock.Count("fill") == 1, "FillRect reached the backend");
 
-    gfx::FillRound(s.dc, RECT{ 2, 2, 40, 24 }, RGB(1, 2, 3), 6);
-    gfx::Stroke(s.dc, RECT{ 2, 2, 40, 24 }, RGB(1, 2, 3), 0, 1);
-    gfx::Stroke(s.dc, RECT{ 2, 2, 40, 24 }, RGB(1, 2, 3), 6, 1);
-    gfx::StrokeDashed(s.dc, RECT{ 2, 2, 40, 24 }, RGB(1, 2, 3), 6);
+    gfx::FillRound(s.dc, Rect{ 2, 2, 40, 24 }, RGB(1, 2, 3), 6);
+    gfx::Stroke(s.dc, Rect{ 2, 2, 40, 24 }, RGB(1, 2, 3), 0, 1);
+    gfx::Stroke(s.dc, Rect{ 2, 2, 40, 24 }, RGB(1, 2, 3), 6, 1);
+    gfx::StrokeDashed(s.dc, Rect{ 2, 2, 40, 24 }, RGB(1, 2, 3), 6);
     gfx::HLine(s.dc, 0, 40, 10, RGB(1, 2, 3));
     gfx::VLine(s.dc, 20, 0, 30, RGB(1, 2, 3));
     gfx::Dot(s.dc, 30, 15, 8, RGB(1, 2, 3));
@@ -176,7 +176,7 @@ int main()
     // Text is recorded for host rasterisation, not sent to a backend
     // that cannot draw CJK glyphs.
     gfx::Text(s.dc, (FontHandle)GetStockObject(DEFAULT_GUI_FONT), RGB(0, 0, 0),
-              RECT{ 2, 2, 60, 28 }, L"\u4E2D\u6587\u6E32\u67D3",
+              Rect{ 2, 2, 60, 28 }, L"\u4E2D\u6587\u6E32\u67D3",
               dt::SingleLine | dt::Left | dt::Top | dt::NoPrefix);
     Check(mock.Count("text") == 0,
           "host-text mode keeps text away from the backend");
@@ -201,7 +201,7 @@ int main()
     mock.ops.clear();
     frame.Begin(&mock, s.dc, nullptr, true);
     gfx::Text(s.dc, (FontHandle)GetStockObject(DEFAULT_GUI_FONT), RGB(0, 0, 0),
-              RECT{ 2, 2, 60, 28 }, L"\u4E2D\u6587",
+              Rect{ 2, 2, 60, 28 }, L"\u4E2D\u6587",
               dt::SingleLine | dt::Left | dt::Top | dt::NoPrefix);
     Check(mock.Count("text") == 1,
           "a CJK-capable backend receives text directly");
@@ -211,7 +211,7 @@ int main()
     frame.Clear();
 
     // ---------- 4. Back to GDI ----------
-    gfx::Fill(s.dc, RECT{ 0, 0, 64, 32 }, RGB(0, 255, 0));
+    gfx::Fill(s.dc, Rect{ 0, 0, 64, 32 }, RGB(0, 255, 0));
     Check(s.At(8, 8) == RGB(0, 255, 0),
           "GDI path fully restored after the frame closes");
 
@@ -256,7 +256,7 @@ int main()
         canvas.PushClip(Rect{ 0, 0, 32, 32 });
         // no PopClip on purpose: the Canvas destructor has to clean up
     }
-    gfx::Fill(s.dc, RECT{ 0, 0, 64, 32 }, RGB(0, 255, 0));
+    gfx::Fill(s.dc, Rect{ 0, 0, 64, 32 }, RGB(0, 255, 0));
     Check(s.At(40, 8) == RGB(0, 255, 0),
           "unbalanced Canvas clip is cleaned up when the Canvas dies");
 
@@ -322,7 +322,7 @@ int main()
         RadiusProbe probe;
         frame.Begin(&probe, s.dc, nullptr, false);
 
-        gfx::StrokeDashed(s.dc, RECT{ 8, 6, 56, 26 }, RGB(0, 0, 255), 6);
+        gfx::StrokeDashed(s.dc, Rect{ 8, 6, 56, 26 }, RGB(0, 0, 255), 6);
         Check(probe.radius == 6 && probe.squared == 0,
               "frame path: gfx::StrokeDashed forwards the corner radius");
 
@@ -372,7 +372,7 @@ int main()
     {
         Surface legacy;
         Surface fromCanvas;
-        gfx::StrokeDashed(legacy.dc, RECT{ 8, 6, 56, 26 }, RGB(0, 0, 255), 6);
+        gfx::StrokeDashed(legacy.dc, Rect{ 8, 6, 56, 26 }, RGB(0, 0, 255), 6);
         Canvas canvas(fromCanvas.dc, Fonts::Default());
         canvas.StrokeDashed(Rect{ 8, 6, 56, 26 }, RGB(0, 0, 255), 6);
 

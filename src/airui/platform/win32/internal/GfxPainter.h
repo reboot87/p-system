@@ -39,7 +39,7 @@ public:
     // ---- shapes ----
     void FillRect(const Rect& r, Color c) override
     {
-        gfx::Fill(m_dc, Win(r), c);
+        gfx::Fill(m_dc, Shift(r), c);
     }
 
     // Same 1x1 premultiplied-DIB blend GdiPainter uses; kept local so
@@ -49,7 +49,7 @@ public:
         if (alpha == 0) return;
         if (alpha == 255) { FillRect(r, c); return; }
         HDC dc = reinterpret_cast<HDC>(m_dc);
-        const RECT rc = Win(r);
+        const Rect rc = Shift(r);
         const int w = rc.right - rc.left;
         const int h = rc.bottom - rc.top;
         if (!dc || w <= 0 || h <= 0) { FillRect(r, c); return; }
@@ -88,24 +88,24 @@ public:
 
     void FillRound(const Rect& r, int radius, Color c) override
     {
-        gfx::FillRound(m_dc, Win(r), c, radius);
+        gfx::FillRound(m_dc, Shift(r), c, radius);
     }
 
     void StrokeRect(const Rect& r, Color c, int width) override
     {
-        gfx::Stroke(m_dc, Win(r), c, 0, width);
+        gfx::Stroke(m_dc, Shift(r), c, 0, width);
     }
 
     void StrokeRound(const Rect& r, int radius, Color c, int width) override
     {
-        gfx::Stroke(m_dc, Win(r), c, radius, width);
+        gfx::Stroke(m_dc, Shift(r), c, radius, width);
     }
 
     void StrokeDashed(const Rect& r, Color c, int width, int dash) override
     {
         (void)width;
         (void)dash;
-        gfx::StrokeDashed(m_dc, Win(r), c, 0);
+        gfx::StrokeDashed(m_dc, Shift(r), c, 0);
     }
 
     // The legacy border was a dashed RoundRect, so keep the radius here:
@@ -116,7 +116,7 @@ public:
     {
         (void)width;
         (void)dash;
-        gfx::StrokeDashed(m_dc, Win(r), c, radius);
+        gfx::StrokeDashed(m_dc, Shift(r), c, radius);
     }
 
     // ---- lines / dot / track ----
@@ -147,14 +147,14 @@ public:
     void ProgressBar(const Rect& r, int pct, Color track, Color normal,
                      Color warn, Color hot) override
     {
-        gfx::ProgressBar(m_dc, Win(r), pct, track, normal, warn, hot);
+        gfx::ProgressBar(m_dc, Shift(r), pct, track, normal, warn, hot);
     }
 
     // ---- text ----
     void Text(const Rect& r, const wchar_t* s, size_t len, FontRole role,
               Color c, TextFormat fmt) override
     {
-        gfx::Text(m_dc, m_fonts.Get(role), c, Win(r), std::wstring(s, len),
+        gfx::Text(m_dc, m_fonts.Get(role), c, Shift(r), std::wstring(s, len),
                   static_cast<UINT>(fmt));
     }
 
@@ -162,7 +162,7 @@ public:
                    Color c, int maxLines) override
     {
         (void)maxLines;   // gfx::TextBlock wraps and ellipsises by itself
-        gfx::TextBlock(m_dc, m_fonts.Get(role), c, Win(r),
+        gfx::TextBlock(m_dc, m_fonts.Get(role), c, Shift(r),
                        std::wstring(s, len));
     }
 
@@ -185,7 +185,7 @@ public:
         const int saved = SaveDC(dc);
         m_clipStack.push_back(saved);
         if (saved) {
-            const RECT rc = Win(r);
+            const Rect rc = Shift(r);
             IntersectClipRect(dc, rc.left, rc.top, rc.right, rc.bottom);
         }
     }
@@ -206,11 +206,10 @@ public:
     }
 
 private:
-    RECT Win(const Rect& r) const
+    Rect Shift(const Rect& r) const
     {
-        RECT rc = { r.left + m_offset.x, r.top + m_offset.y,
-                    r.right + m_offset.x, r.bottom + m_offset.y };
-        return rc;
+        return Rect{ r.left + m_offset.x, r.top + m_offset.y,
+                     r.right + m_offset.x, r.bottom + m_offset.y };
     }
 
     DeviceContextHandle m_dc;

@@ -7,9 +7,9 @@
 //   · 所有函数无状态，不改动调用方的 GDI 选择对象（内部用 RAII 恢复）
 //   · 坐标为逻辑像素，调用方负责 DPI 换算
 //   · 描边一律画在矩形内侧 1px（right/bottom 各 +1 补偿）
+//   · 参数用平台中立的 Rect / Color；只在实现内部落到 GDI 类型
 // ============================================================
 #include <windows.h>
-#include "airui/types.h"
 #include "airui/types.h"
 #include <string>
 
@@ -23,7 +23,8 @@ namespace gfx {
 class Brush
 {
 public:
-    explicit Brush(COLORREF color) : m_h(CreateSolidBrush(color)) {}
+    explicit Brush(Color color)
+        : m_h(CreateSolidBrush(static_cast<COLORREF>(color))) {}
     ~Brush() { if (m_h) DeleteObject(m_h); }
     Brush(const Brush&) = delete;
     Brush& operator=(const Brush&) = delete;
@@ -35,8 +36,8 @@ private:
 class Pen
 {
 public:
-    Pen(COLORREF color, int width = 1, int style = PS_SOLID)
-        : m_h(CreatePen(style, width, color)) {}
+    Pen(Color color, int width = 1, int style = PS_SOLID)
+        : m_h(CreatePen(style, width, static_cast<COLORREF>(color))) {}
     ~Pen() { if (m_h) DeleteObject(m_h); }
     Pen(const Pen&) = delete;
     Pen& operator=(const Pen&) = delete;
@@ -85,45 +86,45 @@ private:
 // ------------------------------------------------------------
 // 填充 / 描边
 // ------------------------------------------------------------
-void Fill(DeviceContextHandle dc, const RECT& rc, COLORREF color);
-void FillRound(DeviceContextHandle dc, const RECT& rc, COLORREF color, int radius);
+void Fill(DeviceContextHandle dc, const Rect& rc, Color color);
+void FillRound(DeviceContextHandle dc, const Rect& rc, Color color, int radius);
 // radius 为 0 时退化为直角矩形
-void FillShape(DeviceContextHandle dc, const RECT& rc, COLORREF color, int radius);
+void FillShape(DeviceContextHandle dc, const Rect& rc, Color color, int radius);
 
 // 1px 实线描边（画在矩形内侧）
-void Stroke(DeviceContextHandle dc, const RECT& rc, COLORREF color, int radius, int width = 1);
+void Stroke(DeviceContextHandle dc, const Rect& rc, Color color, int radius, int width = 1);
 // 1px 虚线描边（用于「可点击但未激活」的提示框）
-void StrokeDashed(DeviceContextHandle dc, const RECT& rc, COLORREF color, int radius);
+void StrokeDashed(DeviceContextHandle dc, const Rect& rc, Color color, int radius);
 
-void HLine(DeviceContextHandle dc, int x1, int x2, int y, COLORREF color);
-void HLineDashed(DeviceContextHandle dc, int x1, int x2, int y, COLORREF color);
-void VLine(DeviceContextHandle dc, int x, int y1, int y2, COLORREF color);
-void Dot(DeviceContextHandle dc, int cx, int cy, int diameter, COLORREF color);
+void HLine(DeviceContextHandle dc, int x1, int x2, int y, Color color);
+void HLineDashed(DeviceContextHandle dc, int x1, int x2, int y, Color color);
+void VLine(DeviceContextHandle dc, int x, int y1, int y2, Color color);
+void Dot(DeviceContextHandle dc, int cx, int cy, int diameter, Color color);
 
 // 进度条（track 为底槽颜色，fill 由 pct 决定长度并按阈值变色）
-void ProgressBar(DeviceContextHandle dc, const RECT& rc, int pct, COLORREF track,
-                 COLORREF colorNormal, COLORREF colorWarn, COLORREF colorHot);
+void ProgressBar(DeviceContextHandle dc, const Rect& rc, int pct, Color track,
+                 Color colorNormal, Color colorWarn, Color colorHot);
 
 // ------------------------------------------------------------
 // 文本
 // ------------------------------------------------------------
 // DrawText 的薄封装：明确设置透明背景 + 字体 + 颜色
-void Text(DeviceContextHandle dc, FontHandle font, COLORREF color, const RECT& rc,
+void Text(DeviceContextHandle dc, FontHandle font, Color color, const Rect& rc,
           const wchar_t* s, UINT format = DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-void Text(DeviceContextHandle dc, FontHandle font, COLORREF color, const RECT& rc,
+void Text(DeviceContextHandle dc, FontHandle font, Color color, const Rect& rc,
           const std::wstring& s, UINT format = DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
 // 单行左对齐 + 垂直居中 + 尾部省略（最高频组合）
-void TextRow(DeviceContextHandle dc, FontHandle font, COLORREF color, const RECT& rc,
+void TextRow(DeviceContextHandle dc, FontHandle font, Color color, const Rect& rc,
              const std::wstring& s, UINT extra = 0);
 // 单行右对齐
-void TextRowRight(DeviceContextHandle dc, FontHandle font, COLORREF color, const RECT& rc,
+void TextRowRight(DeviceContextHandle dc, FontHandle font, Color color, const Rect& rc,
                   const std::wstring& s, UINT extra = 0);
 // 单行居中
-void TextRowCenter(DeviceContextHandle dc, FontHandle font, COLORREF color, const RECT& rc,
+void TextRowCenter(DeviceContextHandle dc, FontHandle font, Color color, const Rect& rc,
                    const std::wstring& s, UINT extra = 0);
 // 多行折行 + 尾部省略
-void TextBlock(DeviceContextHandle dc, FontHandle font, COLORREF color, const RECT& rc,
+void TextBlock(DeviceContextHandle dc, FontHandle font, Color color, const Rect& rc,
                const std::wstring& s, UINT extra = 0);
 
 int  MeasureWidth(DeviceContextHandle dc, FontHandle font, const wchar_t* s, int len = -1);
@@ -138,15 +139,15 @@ std::wstring OneLine(const std::wstring& s);
 // ------------------------------------------------------------
 // 行内标签：浅底 + 深字，圆角 2px，高 tagH。返回右边界 x。
 int Tag(DeviceContextHandle dc, int x, int y, const wchar_t* text, FontHandle font,
-        COLORREF bg, COLORREF tx, int height = 20);
+        Color bg, Color tx, int height = 20);
 
 // 右对齐胶囊（模块卡右上角状态）：圆角 = 高/2
 void PillRight(DeviceContextHandle dc, int rightX, int y, const wchar_t* text, FontHandle font,
-               COLORREF bg, COLORREF tx, int height = 20);
+               Color bg, Color tx, int height = 20);
 
 // 状态胶囊：浅底 + 描边 + 同色圆点 + 深字（标题栏服务状态）
 void StatusTag(DeviceContextHandle dc, int rightX, int centerY, const wchar_t* text, FontHandle font,
-               COLORREF bg, COLORREF border, COLORREF tx, COLORREF dot,
+               Color bg, Color border, Color tx, Color dot,
                int height = 24);
 
 // 键位提示 chip（底 + 描边 + 按键文字 + 说明文字），右对齐到 rightX
@@ -155,8 +156,8 @@ void KbdChip(DeviceContextHandle dc, int rightX, int centerY, const wchar_t* key
 int  KbdChipWidth(DeviceContextHandle dc, const wchar_t* key, const wchar_t* label, FontHandle font);
 
 // 图标块：圆角方块 + 居中字形（Segoe MDL2）
-void IconTile(DeviceContextHandle dc, const RECT& rc, const wchar_t* glyph, FontHandle iconFont,
-              COLORREF bg, COLORREF tx, int radius = 8);
+void IconTile(DeviceContextHandle dc, const Rect& rc, const wchar_t* glyph, FontHandle iconFont,
+              Color bg, Color tx, int radius = 8);
 
 } // namespace gfx
 } // namespace ui

@@ -41,9 +41,9 @@ public:
     OverlayWindow& operator=(const OverlayWindow&) = delete;
 
     // owner 是主窗口：浮层随它最小化 / 保持在它上方，但不抢激活态。
-    bool Create(HWND owner, const RECT& screenRect, bool activate);
+    bool Create(HWND owner, const Rect& screenRect, bool activate);
     void Destroy();
-    void Move(const RECT& screenRect);
+    void Move(const Rect& screenRect);
     void Show(bool visible);
 
     void SetMode(OverlayAlphaMode mode) { m_mode = mode; }

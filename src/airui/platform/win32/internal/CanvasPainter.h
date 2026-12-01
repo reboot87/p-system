@@ -7,7 +7,7 @@
 // their drawing calls on Windows.
 //
 //   CanvasPainter painter(canvas);
-//   PaintButton(painter, ToRect(rc), text, style, st, Pal(), Mx());
+//   PaintButton(painter, rc, text, style, st, Pal(), Mx());
 // ============================================================
 #include "internal/Canvas.h"
 #include "internal/PaintFrame.h"
@@ -17,19 +17,6 @@
 
 namespace air {
 namespace ui {
-
-// Color/Rect are layout-identical to the Win32 value types, so
-// conversion is a plain field copy.
-inline Rect ToRect(const RECT& r)
-{
-    return Rect(r.left, r.top, r.right, r.bottom);
-}
-
-inline RECT ToRect(const Rect& r)
-{
-    RECT rc = { r.left, r.top, r.right, r.bottom };
-    return rc;
-}
 
 class CanvasPainter : public IPainter
 {
@@ -56,7 +43,7 @@ public:
         if (alpha == 255) { FillRect(r, c); return; }
         HDC dc = reinterpret_cast<HDC>(m_canvas.Native());
         if (!dc) { FillRect(r, c); return; }
-        const RECT rc = rect(r);
+        const Rect rc = Shift(r);
         const int w = rc.right - rc.left;
         const int h = rc.bottom - rc.top;
         if (w <= 0 || h <= 0) return;
@@ -147,7 +134,7 @@ public:
     void PushClip(const Rect& r) override
     {
         if (PaintFrame* f = CurrentPaintFrame()) {
-            f->PushClip(ToRect(rect(r))); return;
+            f->PushClip(Shift(r)); return;
         }
         HDC dc = reinterpret_cast<HDC>(m_canvas.Native());
         if (!dc) {
@@ -155,7 +142,8 @@ public:
             return;
         }
         m_clipStack.push_back(SaveDC(dc));
-        RECT rc = rect(r);
+        const Rect rr = Shift(r);
+        RECT rc = { rr.left, rr.top, rr.right, rr.bottom };
         IntersectClipRect(dc, rc.left, rc.top, rc.right, rc.bottom);
     }
 
@@ -178,11 +166,10 @@ public:
     }
 
 private:
-    RECT rect(const Rect& r) const
+    Rect Shift(const Rect& r) const
     {
-        RECT rc = { r.left + m_offset.x, r.top + m_offset.y,
-                    r.right + m_offset.x, r.bottom + m_offset.y };
-        return rc;
+        return Rect{ r.left + m_offset.x, r.top + m_offset.y,
+                     r.right + m_offset.x, r.bottom + m_offset.y };
     }
 
     Canvas&          m_canvas;

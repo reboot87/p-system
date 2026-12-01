@@ -145,8 +145,8 @@ void Canvas::VLine(int x, int y1, int y2, Color color)
 void Canvas::Dot(int cx, int cy, int diameter, Color color)
 {
     if (s_recorder) {
-        RECT rc = {cx - diameter/2, cy - diameter/2, cx + diameter/2, cy + diameter/2};
-        DrawCall dc; dc.type = DrawCall::Type::Dot; dc.rect = ToRect(rc); dc.color = color;
+        Rect rc = {cx - diameter/2, cy - diameter/2, cx + diameter/2, cy + diameter/2};
+        DrawCall dc; dc.type = DrawCall::Type::Dot; dc.rect = rc; dc.color = color;
         s_recorder->push_back(dc);
     }
     Painter().Dot(cx, cy, diameter, color);
@@ -242,8 +242,8 @@ int Canvas::Tag(int x, int y, const std::wstring& s, FontRole role,
                 Color bg, Color tx, int height)
 {
     if (s_recorder) {
-        RECT rc = {x, y, x+100, y+height}; // approx
-        DrawCall dc; dc.type = DrawCall::Type::Tag; dc.rect = ToRect(rc); dc.text = s; dc.color = bg; dc.color2 = tx; dc.fontRole = role;
+        Rect rc = {x, y, x+100, y+height}; // approx
+        DrawCall dc; dc.type = DrawCall::Type::Tag; dc.rect = rc; dc.text = s; dc.color = bg; dc.color2 = tx; dc.fontRole = role;
         s_recorder->push_back(dc);
     }
     // Same geometry the gfx::Tag helper used: 8px side padding, 2px

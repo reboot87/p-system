@@ -1369,7 +1369,7 @@ bool Button::HandleCommand(int code)
 bool Button::HandleDrawItem(const DrawItemInfo* dis)
 {
     if (!m_shell) return false;
-    DrawButton(DcOfWidget(dis->hDC), ToWinRect(dis->rcItem), Text().c_str(),
+    DrawButton(DcOfWidget(dis->hDC), dis->rcItem, Text().c_str(),
                m_shell->UiFonts(), FontRole::Button,
                m_style,
                IsButtonHover(HwndOfWidget(dis->hwndItem)),

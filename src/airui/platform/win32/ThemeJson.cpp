@@ -13,11 +13,11 @@ namespace ui {
 // 最近一次 LoadTheme 成功解析出的主题名（LastLoadedThemeName 读取）。
 static std::wstring s_lastLoadedName;
 
-static std::wstring ColorToHex(COLORREF c)
+static std::wstring ColorToHex(Color c)
 {
-    int r = GetRValue(c);
-    int g = GetGValue(c);
-    int b = GetBValue(c);
+    int r = static_cast<int>(ColorR(c));
+    int g = static_cast<int>(ColorG(c));
+    int b = static_cast<int>(ColorB(c));
     std::wostringstream oss;
     oss << L"#" << std::hex << std::uppercase << std::setfill(L'0')
         << std::setw(2) << r
@@ -153,7 +153,7 @@ bool LoadTheme(const std::wstring& jsonPath)
         std::wsmatch m;
         if (std::regex_search(json, m, re)) {
             std::wstring obj = m[1].str();
-            auto getColor = [&](const std::wstring& key, COLORREF def) -> COLORREF {
+            auto getColor = [&](const std::wstring& key, Color def) -> Color {
                 std::wstring v = getString(obj, key);
                 if (v.empty()) return def;
                 return ParseColor(v, def);

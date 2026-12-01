@@ -37,7 +37,7 @@ public:
                 m_renderer(g, it, (*m_source)[it.index]);
             }
         };
-        m_list->onPaintEmpty = [](Canvas& g, const RECT& rc) {
+        m_list->onPaintEmpty = [](Canvas& g, const Rect& rc) {
             EmptyState st; st.title = L"暂无数据"; g.EmptyState(rc, st);
         };
 

@@ -8,22 +8,32 @@ namespace air {
 namespace ui {
 namespace gfx {
 
+namespace {
+
+// GDI 只认识原生矩形；在实现内部做一次逐字段复制，框架接口保持平台中立。
+inline RECT ToNative(const Rect& r)
+{
+    return RECT{ r.left, r.top, r.right, r.bottom };
+}
+
+} // namespace
+
 // ============================================================
 // 填充 / 描边
 // ============================================================
 // When a PaintFrame is active all primitives go to the runtime
 // selected backend. With no frame the original GDI code below runs
 // unchanged, so the default renderer stays pixel-for-pixel identical.
-void Fill(DeviceContextHandle dcHandle, const RECT& rc, COLORREF color)
+void Fill(DeviceContextHandle dcHandle, const Rect& rc, Color color)
 {
     HDC dc = reinterpret_cast<HDC>(dcHandle);
     if (PaintFrame* f = CurrentPaintFrame()) { f->GfxFill(rc, color); return; }
     Brush br(color);
-    RECT r = rc;
+    RECT r = ToNative(rc);
     ::FillRect(dc, &r, br);
 }
 
-void FillRound(DeviceContextHandle dcHandle, const RECT& rc, COLORREF color, int radius)
+void FillRound(DeviceContextHandle dcHandle, const Rect& rc, Color color, int radius)
 {
     HDC dc = reinterpret_cast<HDC>(dcHandle);
     if (rc.right <= rc.left || rc.bottom <= rc.top) return;
@@ -37,14 +47,14 @@ void FillRound(DeviceContextHandle dcHandle, const RECT& rc, COLORREF color, int
     RoundRect(dc, rc.left, rc.top, rc.right, rc.bottom, radius * 2, radius * 2);
 }
 
-void FillShape(DeviceContextHandle dcHandle, const RECT& rc, COLORREF color, int radius)
+void FillShape(DeviceContextHandle dcHandle, const Rect& rc, Color color, int radius)
 {
     HDC dc = reinterpret_cast<HDC>(dcHandle);
     if (radius <= 0) Fill(dc, rc, color);
     else             FillRound(dc, rc, color, radius);
 }
 
-void Stroke(DeviceContextHandle dcHandle, const RECT& rc, COLORREF color, int radius, int width)
+void Stroke(DeviceContextHandle dcHandle, const Rect& rc, Color color, int radius, int width)
 {
     HDC dc = reinterpret_cast<HDC>(dcHandle);
     if (rc.right <= rc.left || rc.bottom <= rc.top) return;
@@ -57,11 +67,13 @@ void Stroke(DeviceContextHandle dcHandle, const RECT& rc, COLORREF color, int ra
     if (radius <= 0) {
         // 直角：Rectangle 的右/下边为排他边界，边框自然落在矩形内侧
         int n = width < 1 ? 1 : width;
-        RECT r = { rc.left + n / 2, rc.top + n / 2,
-                   rc.right - n / 2, rc.bottom - n / 2 };
-        if (r.right <= r.left) r.right = r.left + 1;
-        if (r.bottom <= r.top) r.bottom = r.top + 1;
-        Rectangle(dc, r.left, r.top, r.right, r.bottom);
+        int l = rc.left + n / 2;
+        int t = rc.top + n / 2;
+        int r = rc.right - n / 2;
+        int b = rc.bottom - n / 2;
+        if (r <= l) r = l + 1;
+        if (b <= t) b = t + 1;
+        Rectangle(dc, l, t, r, b);
     } else {
         // 圆角：GDI 的 RoundRect 描边以边界为中线，right/bottom 各 +1
         // 让 1px 边框完整落在矩形内侧，不侵蚀邻居像素
@@ -70,7 +82,7 @@ void Stroke(DeviceContextHandle dcHandle, const RECT& rc, COLORREF color, int ra
     }
 }
 
-void StrokeDashed(DeviceContextHandle dcHandle, const RECT& rc, COLORREF color, int radius)
+void StrokeDashed(DeviceContextHandle dcHandle, const Rect& rc, Color color, int radius)
 {
     HDC dc = reinterpret_cast<HDC>(dcHandle);
     if (rc.right <= rc.left || rc.bottom <= rc.top) return;
@@ -84,18 +96,18 @@ void StrokeDashed(DeviceContextHandle dcHandle, const RECT& rc, COLORREF color, 
               radius * 2, radius * 2);
 }
 
-void HLine(DeviceContextHandle dcHandle, int x1, int x2, int y, COLORREF color)
+void HLine(DeviceContextHandle dcHandle, int x1, int x2, int y, Color color)
 {
     HDC dc = reinterpret_cast<HDC>(dcHandle);
     if (PaintFrame* f = CurrentPaintFrame()) {
         f->GfxHLine(x1, x2, y, color); return;
     }
     Brush br(color);
-    RECT r = { x1, y, x2, y + 1 };
+    RECT r = ToNative(Rect{ x1, y, x2, y + 1 });
     ::FillRect(dc, &r, br);
 }
 
-void HLineDashed(DeviceContextHandle dcHandle, int x1, int x2, int y, COLORREF color)
+void HLineDashed(DeviceContextHandle dcHandle, int x1, int x2, int y, Color color)
 {
     HDC dc = reinterpret_cast<HDC>(dcHandle);
     if (PaintFrame* f = CurrentPaintFrame()) {
@@ -107,18 +119,18 @@ void HLineDashed(DeviceContextHandle dcHandle, int x1, int x2, int y, COLORREF c
     LineTo(dc, x2, y);
 }
 
-void VLine(DeviceContextHandle dcHandle, int x, int y1, int y2, COLORREF color)
+void VLine(DeviceContextHandle dcHandle, int x, int y1, int y2, Color color)
 {
     HDC dc = reinterpret_cast<HDC>(dcHandle);
     if (PaintFrame* f = CurrentPaintFrame()) {
         f->GfxVLine(x, y1, y2, color); return;
     }
     Brush br(color);
-    RECT r = { x, y1, x + 1, y2 };
+    RECT r = ToNative(Rect{ x, y1, x + 1, y2 });
     ::FillRect(dc, &r, br);
 }
 
-void Dot(DeviceContextHandle dcHandle, int cx, int cy, int diameter, COLORREF color)
+void Dot(DeviceContextHandle dcHandle, int cx, int cy, int diameter, Color color)
 {
     HDC dc = reinterpret_cast<HDC>(dcHandle);
     if (PaintFrame* f = CurrentPaintFrame()) {
@@ -132,16 +144,16 @@ void Dot(DeviceContextHandle dcHandle, int cx, int cy, int diameter, COLORREF co
     Ellipse(dc, cx - r, cy - r, cx - r + diameter, cy - r + diameter);
 }
 
-void ProgressBar(DeviceContextHandle dcHandle, const RECT& rc, int pct, COLORREF track,
-                 COLORREF colorNormal, COLORREF colorWarn, COLORREF colorHot)
+void ProgressBar(DeviceContextHandle dcHandle, const Rect& rc, int pct, Color track,
+                 Color colorNormal, Color colorWarn, Color colorHot)
 {
     HDC dc = reinterpret_cast<HDC>(dcHandle);
     if (rc.right <= rc.left || rc.bottom <= rc.top) return;
     Fill(dc, rc, track);
     if (pct <= 0) return;
     if (pct > 100) pct = 100;
-    COLORREF c = (pct > 70) ? colorHot : (pct > 45) ? colorWarn : colorNormal;
-    RECT fill = rc;
+    Color c = (pct > 70) ? colorHot : (pct > 45) ? colorWarn : colorNormal;
+    Rect fill = rc;
     fill.right = rc.left + (int)((rc.right - rc.left) * pct / 100.0);
     if (fill.right > rc.right) fill.right = rc.right;
     Fill(dc, fill, c);
@@ -157,7 +169,7 @@ HFONT NativeFont(FontHandle f) { return reinterpret_cast<HFONT>(f); }
 // Opt-in per-call trace (AIRUI_PAINT_TRACE=1) of what the GDI path
 // actually draws: font height, rect, and the extent GDI reports for the
 // string. Mirrors the Skia backend's log so the two can be diffed.
-void TraceText(DeviceContextHandle dcHandle, FontHandle font, const RECT& rc, const wchar_t* s)
+void TraceText(DeviceContextHandle dcHandle, FontHandle font, const Rect& rc, const wchar_t* s)
 {
     HDC dc = reinterpret_cast<HDC>(dcHandle);
     static const bool on = [] {
@@ -191,7 +203,7 @@ void TraceText(DeviceContextHandle dcHandle, FontHandle font, const RECT& rc, co
 
 } // namespace
 
-void Text(DeviceContextHandle dcHandle, FontHandle font, COLORREF color, const RECT& rc,
+void Text(DeviceContextHandle dcHandle, FontHandle font, Color color, const Rect& rc,
           const wchar_t* s, UINT format)
 {
     HDC dc = reinterpret_cast<HDC>(dcHandle);
@@ -199,22 +211,22 @@ void Text(DeviceContextHandle dcHandle, FontHandle font, COLORREF color, const R
     if (PaintFrame* f = CurrentPaintFrame()) {
         f->GfxText(NativeFont(font), color, rc, s, format); return;
     }
-    RECT r = rc;
+    RECT r = ToNative(rc);
     SetBkMode(dc, TRANSPARENT);
-    SetTextColor(dc, color);
+    SetTextColor(dc, static_cast<COLORREF>(color));
     UseFont uf(dc, NativeFont(font));
     TraceText(dc, font, rc, s);
     DrawTextW(dc, s, -1, &r, format);
 }
 
-void Text(DeviceContextHandle dcHandle, FontHandle font, COLORREF color, const RECT& rc,
+void Text(DeviceContextHandle dcHandle, FontHandle font, Color color, const Rect& rc,
           const std::wstring& s, UINT format)
 {
     HDC dc = reinterpret_cast<HDC>(dcHandle);
     Text(dc, font, color, rc, s.c_str(), format);
 }
 
-void TextRow(DeviceContextHandle dcHandle, FontHandle font, COLORREF color, const RECT& rc,
+void TextRow(DeviceContextHandle dcHandle, FontHandle font, Color color, const Rect& rc,
              const std::wstring& s, UINT extra)
 {
     HDC dc = reinterpret_cast<HDC>(dcHandle);
@@ -222,7 +234,7 @@ void TextRow(DeviceContextHandle dcHandle, FontHandle font, COLORREF color, cons
          DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS | extra);
 }
 
-void TextRowRight(DeviceContextHandle dcHandle, FontHandle font, COLORREF color, const RECT& rc,
+void TextRowRight(DeviceContextHandle dcHandle, FontHandle font, Color color, const Rect& rc,
                   const std::wstring& s, UINT extra)
 {
     HDC dc = reinterpret_cast<HDC>(dcHandle);
@@ -230,7 +242,7 @@ void TextRowRight(DeviceContextHandle dcHandle, FontHandle font, COLORREF color,
          DT_SINGLELINE | DT_RIGHT | DT_VCENTER | DT_END_ELLIPSIS | extra);
 }
 
-void TextRowCenter(DeviceContextHandle dcHandle, FontHandle font, COLORREF color, const RECT& rc,
+void TextRowCenter(DeviceContextHandle dcHandle, FontHandle font, Color color, const Rect& rc,
                    const std::wstring& s, UINT extra)
 {
     HDC dc = reinterpret_cast<HDC>(dcHandle);
@@ -238,7 +250,7 @@ void TextRowCenter(DeviceContextHandle dcHandle, FontHandle font, COLORREF color
          DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_END_ELLIPSIS | extra);
 }
 
-void TextBlock(DeviceContextHandle dcHandle, FontHandle font, COLORREF color, const RECT& rc,
+void TextBlock(DeviceContextHandle dcHandle, FontHandle font, Color color, const Rect& rc,
                const std::wstring& s, UINT extra)
 {
     HDC dc = reinterpret_cast<HDC>(dcHandle);
@@ -285,43 +297,43 @@ std::wstring OneLine(const std::wstring& s)
 // 复合小部件
 // ============================================================
 int Tag(DeviceContextHandle dcHandle, int x, int y, const wchar_t* text, FontHandle font,
-        COLORREF bg, COLORREF tx, int height)
+        Color bg, Color tx, int height)
 {
     HDC dc = reinterpret_cast<HDC>(dcHandle);
     int w = MeasureWidth(dc, font, text) + 16;
-    RECT rc = { x, y, x + w, y + height };
+    Rect rc = { x, y, x + w, y + height };
     FillRound(dc, rc, bg, 2);
-    RECT inner = { rc.left + 8, rc.top, rc.right - 8, rc.bottom };
+    Rect inner = { rc.left + 8, rc.top, rc.right - 8, rc.bottom };
     Text(dc, font, tx, inner, text,
          DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_NOPREFIX);
     return rc.right;
 }
 
 void PillRight(DeviceContextHandle dcHandle, int rightX, int y, const wchar_t* text, FontHandle font,
-               COLORREF bg, COLORREF tx, int height)
+               Color bg, Color tx, int height)
 {
     HDC dc = reinterpret_cast<HDC>(dcHandle);
     int w = MeasureWidth(dc, font, text) + 18;
-    RECT rc = { rightX - w, y, rightX, y + height };
+    Rect rc = { rightX - w, y, rightX, y + height };
     FillRound(dc, rc, bg, height / 2);
-    RECT inner = { rc.left + 9, rc.top, rc.right - 9, rc.bottom };
+    Rect inner = { rc.left + 9, rc.top, rc.right - 9, rc.bottom };
     Text(dc, font, tx, inner, text,
          DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_NOPREFIX);
 }
 
 void StatusTag(DeviceContextHandle dcHandle, int rightX, int centerY, const wchar_t* text, FontHandle font,
-               COLORREF bg, COLORREF border, COLORREF tx, COLORREF dot,
+               Color bg, Color border, Color tx, Color dot,
                int height)
 {
     HDC dc = reinterpret_cast<HDC>(dcHandle);
     int tw = MeasureWidth(dc, font, text);
     int w  = tw + 34;
-    RECT rc = { rightX - w, centerY - height / 2,
+    Rect rc = { rightX - w, centerY - height / 2,
                 rightX,     centerY + height / 2 };
     FillRound(dc, rc, bg, height / 2);
     Stroke(dc, rc, border, height / 2);
     Dot(dc, rc.left + 14, centerY, 8, dot);
-    RECT inner = { rc.left + 26, rc.top, rc.right - 4, rc.bottom };
+    Rect inner = { rc.left + 26, rc.top, rc.right - 4, rc.bottom };
     Text(dc, font, tx, inner, text,
          DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_NOPREFIX);
 }
@@ -342,23 +354,23 @@ void KbdChip(DeviceContextHandle dcHandle, int rightX, int centerY, const wchar_
     int total = chipW + 5 + lw;
     int x = rightX - total;
 
-    RECT rc = { x, centerY - 9, x + chipW, centerY + 9 };
+    Rect rc = { x, centerY - 9, x + chipW, centerY + 9 };
     FillRound(dc, rc, Pal().chipBg, 4);
     Stroke(dc, rc, Pal().chipBorder, 4);
     {
-        RECT rk = { rc.left + 6, rc.top, rc.left + 6 + kw, rc.bottom };
+        Rect rk = { rc.left + 6, rc.top, rc.left + 6 + kw, rc.bottom };
         Text(dc, font, RGB(90, 98, 112), rk, key,
              DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_NOPREFIX);
     }
     {
-        RECT rl = { x + chipW + 5, centerY - 10, rightX, centerY + 10 };
+        Rect rl = { x + chipW + 5, centerY - 10, rightX, centerY + 10 };
         Text(dc, font, Pal().textFaint, rl, label,
              DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_NOPREFIX);
     }
 }
 
-void IconTile(DeviceContextHandle dcHandle, const RECT& rc, const wchar_t* glyph, FontHandle iconFont,
-              COLORREF bg, COLORREF tx, int radius)
+void IconTile(DeviceContextHandle dcHandle, const Rect& rc, const wchar_t* glyph, FontHandle iconFont,
+              Color bg, Color tx, int radius)
 {
     HDC dc = reinterpret_cast<HDC>(dcHandle);
     FillRound(dc, rc, bg, radius);

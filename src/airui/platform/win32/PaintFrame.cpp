@@ -34,20 +34,10 @@ void AssertUiThread()
 }
 } // namespace
 
-inline Rect ToUi(const RECT& rc)
-{
-    return Rect(rc.left, rc.top, rc.right, rc.bottom);
-}
-
 inline RECT ToWin(const Rect& r)
 {
     RECT rc = { r.left, r.top, r.right, r.bottom };
     return rc;
-}
-
-inline Color ToUi(COLORREF c)
-{
-    return static_cast<Color>(c & 0x00FFFFFFu);
 }
 
 inline COLORREF ToWin(Color c)
@@ -245,9 +235,9 @@ void PaintFrame::ReplayText()
             IntersectClipRect(m_dc, op.clip.left, op.clip.top,
                               op.clip.right, op.clip.bottom);
         SetBkMode(m_dc, TRANSPARENT);
-        SetTextColor(m_dc, op.color);
+        SetTextColor(m_dc, ToWin(op.color));
         HGDIOBJ old = op.font ? SelectObject(m_dc, op.font) : nullptr;
-        RECT rc = op.rc;
+        RECT rc = ToWin(op.rc);
         DrawTextW(m_dc, op.text.c_str(), static_cast<int>(op.text.size()),
                   &rc, op.format);
         if (old) SelectObject(m_dc, old);
@@ -292,12 +282,12 @@ FontRole PaintFrame::FontRoleOf(HFONT font) const
     return FontRole::Body;
 }
 
-void PaintFrame::RecordText(HFONT font, COLORREF color, const RECT& rc,
+void PaintFrame::RecordText(HFONT font, Color color, const Rect& rc,
                             const std::wstring& s, UINT format)
 {
     if (s.empty()) return;
     TextOp op;
-    op.rc     = ToWin(Shift(ToUi(rc)));
+    op.rc     = Shift(rc);
     op.font   = font;
     op.color  = color;
     op.format = format;
@@ -310,71 +300,71 @@ void PaintFrame::RecordText(HFONT font, COLORREF color, const RECT& rc,
 // ------------------------------------------------------------
 // gfx::* shims
 // ------------------------------------------------------------
-void PaintFrame::GfxFill(const RECT& rc, COLORREF color)
+void PaintFrame::GfxFill(const Rect& rc, Color color)
 {
     PrimScope _ps(Stats().fill);
-    m_backend->FillRect(Shift(ToUi(rc)), ToUi(color));
+    m_backend->FillRect(Shift(rc), color);
 }
 
-void PaintFrame::GfxFillRound(const RECT& rc, COLORREF color, int radius)
+void PaintFrame::GfxFillRound(const Rect& rc, Color color, int radius)
 {
     PrimScope _ps(Stats().fillRound);
     if (rc.right <= rc.left || rc.bottom <= rc.top) return;
-    m_backend->FillRound(Shift(ToUi(rc)), radius, ToUi(color));
+    m_backend->FillRound(Shift(rc), radius, color);
 }
 
-void PaintFrame::GfxStroke(const RECT& rc, COLORREF color,
+void PaintFrame::GfxStroke(const Rect& rc, Color color,
                            int radius, int width)
 {
     PrimScope _ps(Stats().stroke);
     if (rc.right <= rc.left || rc.bottom <= rc.top) return;
-    const Rect r = Shift(ToUi(rc));
+    const Rect r = Shift(rc);
     const int w = width > 0 ? width : 1;
-    if (radius > 0) m_backend->StrokeRound(r, radius, ToUi(color), w);
-    else            m_backend->StrokeRect(r, ToUi(color), w);
+    if (radius > 0) m_backend->StrokeRound(r, radius, color, w);
+    else            m_backend->StrokeRect(r, color, w);
 }
 
-void PaintFrame::GfxStrokeDashed(const RECT& rc, COLORREF color, int radius)
+void PaintFrame::GfxStrokeDashed(const Rect& rc, Color color, int radius)
 {
     PrimScope _ps(Stats().strokeDashed);
     if (rc.right <= rc.left || rc.bottom <= rc.top) return;
     // Keep the corner radius: Canvas::StrokeDashed has always drawn a
     // rounded border here, and the backend now has a variant for it.
-    m_backend->StrokeDashedRound(Shift(ToUi(rc)), radius, ToUi(color), 1, 4);
+    m_backend->StrokeDashedRound(Shift(rc), radius, color, 1, 4);
 }
 
-void PaintFrame::GfxHLine(int x1, int x2, int y, COLORREF color)
+void PaintFrame::GfxHLine(int x1, int x2, int y, Color color)
 {
     PrimScope _ps(Stats().fill);
-    m_backend->FillRect(Shift(Rect(x1, y, x2, y + 1)), ToUi(color));
+    m_backend->FillRect(Shift(Rect(x1, y, x2, y + 1)), color);
 }
 
-void PaintFrame::GfxHLineDashed(int x1, int x2, int y, COLORREF color)
+void PaintFrame::GfxHLineDashed(int x1, int x2, int y, Color color)
 {
     PrimScope _ps(Stats().fill);
     // PS_DASH is roughly 4px on / 3px off; paint the same rhythm so the
     // backend receives ordinary rects (no path API needed).
-    const Color c = ToUi(color);
+    const Color c = color;
     for (int x = x1; x < x2; x += 7)
         m_backend->FillRect(Shift(Rect(x, y, (std::min)(x + 4, x2), y + 1)), c);
 }
 
-void PaintFrame::GfxVLine(int x, int y1, int y2, COLORREF color)
+void PaintFrame::GfxVLine(int x, int y1, int y2, Color color)
 {
     PrimScope _ps(Stats().fill);
-    m_backend->FillRect(Shift(Rect(x, y1, x + 1, y2)), ToUi(color));
+    m_backend->FillRect(Shift(Rect(x, y1, x + 1, y2)), color);
 }
 
-void PaintFrame::GfxDot(int cx, int cy, int diameter, COLORREF color)
+void PaintFrame::GfxDot(int cx, int cy, int diameter, Color color)
 {
     PrimScope _ps(Stats().fillRound);
     const int r = diameter / 2;
     m_backend->FillRound(Shift(Rect(cx - r, cy - r,
                                     cx - r + diameter, cy - r + diameter)),
-                         (std::max)(r, 1), ToUi(color));
+                         (std::max)(r, 1), color);
 }
 
-void PaintFrame::GfxText(HFONT font, COLORREF color, const RECT& rc,
+void PaintFrame::GfxText(HFONT font, Color color, const Rect& rc,
                          const wchar_t* s, UINT format)
 {
     const bool ell = (format & DT_END_ELLIPSIS) != 0;
@@ -382,8 +372,8 @@ void PaintFrame::GfxText(HFONT font, COLORREF color, const RECT& rc,
     if (PrimProfileEnabled() && s) Stats().textChars += (long long)wcslen(s);
     if (!s) return;
     if (m_backendOwnsText) {
-        m_backend->Text(Shift(ToUi(rc)), s, wcslen(s), FontRoleOf(font),
-                        ToUi(color), static_cast<TextFormat>(format));
+        m_backend->Text(Shift(rc), s, wcslen(s), FontRoleOf(font),
+                        color, static_cast<TextFormat>(format));
     } else {
         RecordText(font, color, rc, s, format);
     }
@@ -451,7 +441,7 @@ void PaintFrame::Text(const Rect& r, const wchar_t* s, size_t len,
         m_backend->Text(Shift(r), s, len, role, c, fmt);
     } else {
         const std::wstring w(s, len);
-        RecordText(RoleFont(role), ToWin(c), ToWin(Shift(r)), w,
+        RecordText(RoleFont(role), c, Shift(r), w,
                    static_cast<UINT>(fmt));
     }
 }
@@ -466,7 +456,7 @@ void PaintFrame::TextBlock(const Rect& r, const wchar_t* s, size_t len,
         // DrawTextW wraps and clips to rc by itself; maxLines only
         // matters for backends that lay out text manually.
         const std::wstring w(s, len);
-        RecordText(RoleFont(role), ToWin(c), ToWin(Shift(r)), w,
+        RecordText(RoleFont(role), c, Shift(r), w,
                    DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS | DT_NOPREFIX);
     }
 }

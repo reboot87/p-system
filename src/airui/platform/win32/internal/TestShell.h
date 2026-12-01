@@ -100,7 +100,7 @@ public:
 
     // 访问内部状态
     const Rect& ContentRect() const { return m_content; }
-    const RECT& ClientRect() const { return m_client; }
+    const Rect& ClientRect() const { return m_client; }
     int Dpi() const { return m_dpi; }
     Fonts& GetFonts() { return m_fonts; }
 
@@ -121,11 +121,11 @@ private:
     int m_pageId = -1;
 
     // 虚拟窗口状态
-    RECT m_client = {};
+    Rect m_client = {};
     Rect m_content = {};
-    RECT m_side = {};
-    RECT m_status = {};
-    RECT m_caption = {};
+    Rect m_side = {};
+    Rect m_status = {};
+    Rect m_caption = {};
     int m_dpi = 96;
     Fonts m_fonts;
     NavBar m_nav;

@@ -868,11 +868,11 @@ void Shell::DrawPaintBackendButton(DeviceContextHandle dc)
 
     // 悬停用 pal.active：pal.hover(#FAFAFA) 在白色标题栏上等于没变，
     // 这个按钮之前"指上去毫无反应"就是这么来的。
-    COLORREF bg = skiaOn ? p.primarySoft
+    Color bg = skiaOn ? p.primarySoft
                 : m_paintBtnHover ? p.active : p.surface;
-    COLORREF border = skiaOn ? p.primary
+    Color border = skiaOn ? p.primary
                     : m_paintBtnHover ? p.hoverBorder : p.border;
-    COLORREF fg = skiaOn ? p.primaryText
+    Color fg = skiaOn ? p.primaryText
                 : m_paintBtnHover ? p.primaryText : p.textSub;
     if (!hasSkia) {
         // 选了 Skia 却加载不到插件时注册表会静默回退 GDI —— 按钮必须
@@ -1151,7 +1151,7 @@ void Shell::DrawCaptionButtons(DeviceContextHandle dc, const Rect& rc)
             g.Fill(rcBtn,
                    (i == 2) ? p.captionCloseHover : p.captionBtnHover);
         }
-        COLORREF tx = (i == 2 && m_capHover == 3) ? p.textInverse : p.text;
+        Color tx = (i == 2 && m_capHover == 3) ? p.textInverse : p.text;
         g.Text(rcBtn, glyphs[i], FontRole::Icon, tx,
                dt::SingleLine | dt::Center | dt::VCenter | dt::NoPrefix);
     }
@@ -1643,8 +1643,8 @@ MessageResult Shell::HandleMessage(WindowHandle hwnd, MessageId msg, MessageWPar
         PaintDC pdc(HwndOf(hwnd), !skiaDirect, skiaDirect ? nullptr : &m_backBuffer);
         const long long tDc1 = QpcUs();
         if (pdc.dc()) {
-            const RECT& upd = pdc.update();
-            const RECT& cli = pdc.client();
+            const Rect& upd = pdc.update();
+            const Rect& cli = pdc.client();
             const bool partial = pdc.backBuffer() &&
                 (upd.left > cli.left || upd.top > cli.top ||
                  upd.right < cli.right || upd.bottom < cli.bottom);
@@ -1652,7 +1652,7 @@ MessageResult Shell::HandleMessage(WindowHandle hwnd, MessageId msg, MessageWPar
             // work. A compositing backend (Skia) rebuilds the whole client
             // in its own framebuffer, so for it the effective clip is
             // always the full client even when rcPaint is partial.
-            m_paintClip = FromWinRect(partial ? upd : cli);
+            m_paintClip = partial ? upd : cli;
             // Honour the update region. BeginPaint's rcPaint is exactly
             // what changed; for a one-row hover that is a fraction of the
             // client, yet Paint() used to fill and draw all of it (about

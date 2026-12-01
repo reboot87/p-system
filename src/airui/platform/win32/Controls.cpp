@@ -15,7 +15,6 @@ namespace ui {
 namespace {
 // Convert the platform-neutral Rect to the native rectangle at the boundary.
 inline RECT ToRect(const Rect& r) { return RECT{ r.left, r.top, r.right, r.bottom }; }
-inline Rect FromWinRect(const RECT& r) { return Rect{ r.left, r.top, r.right, r.bottom }; }
 } // namespace
 } // namespace ui
 } // namespace air
@@ -185,17 +184,17 @@ BtnStyle ButtonStyleOf(HWND button)
     return s ? s->style : BtnStyle::Primary;
 }
 
-void DrawButton(HDC dc, const RECT& rc, const wchar_t* text,
+void DrawButton(HDC dc, const Rect& rc, const wchar_t* text,
                 const Fonts& fonts, FontRole role,
                 BtnStyle style, bool hover, bool pressed, bool disabled)
 {
     const Palette& p = Pal();
-    const Rect r = FromWinRect(rc);
+    const Rect& r = rc;
     Canvas g(dc, fonts);
 
     switch (style) {
     case BtnStyle::Primary: {
-        COLORREF fill = p.primary;
+        Color fill = p.primary;
         if (disabled)      fill = p.border;
         else if (pressed)  fill = p.primaryDown;
         else if (hover)    fill = p.primaryHover;
@@ -207,8 +206,8 @@ void DrawButton(HDC dc, const RECT& rc, const wchar_t* text,
     case BtnStyle::Secondary: {
         // 与 core 的 widgets::Button::Paint 保持一致：悬停同时改描边和
         // 文字颜色，只换底色在浅色主题下几乎看不出来。
-        COLORREF fill = pressed ? p.selectFill : (hover ? p.active : p.surface);
-        COLORREF line = pressed ? p.primaryDown
+        Color fill = pressed ? p.selectFill : (hover ? p.active : p.surface);
+        Color line = pressed ? p.primaryDown
                                 : (hover ? p.primary : p.border);
         g.FillRound(r, fill, Mx().radiusMd);
         g.Stroke(r, disabled ? p.border : line, Mx().radiusMd);
@@ -219,8 +218,8 @@ void DrawButton(HDC dc, const RECT& rc, const wchar_t* text,
         break;
     }
     case BtnStyle::Danger: {
-        COLORREF fill = pressed ? p.errorSoft : (hover ? p.errorSoft : p.surface);
-        COLORREF line = (hover || pressed) ? p.error : p.errorBorder;
+        Color fill = pressed ? p.errorSoft : (hover ? p.errorSoft : p.surface);
+        Color line = (hover || pressed) ? p.error : p.errorBorder;
         g.FillRound(r, fill, Mx().radiusMd);
         g.Stroke(r, disabled ? p.border : line, Mx().radiusMd);
         g.Text(r, text, role, disabled ? p.textDisabled : p.errorText,
@@ -338,7 +337,7 @@ void NavBar::Paint(DeviceContextHandle dc, const Fonts& fonts)
             // 图标
             Rect rcIc = { ir.rc.left + 12, ir.rc.top,
                           ir.rc.left + 34, ir.rc.bottom };
-            COLORREF icTx = it.disabled ? p.textDisabled
+            Color icTx = it.disabled ? p.textDisabled
                                       : (active ? p.primary : RGB(90, 98, 112));
             g.Text(rcIc, it.glyph, FontRole::Icon, icTx,
                    dt::SingleLine | dt::Center | dt::VCenter | dt::NoPrefix);
@@ -347,8 +346,8 @@ void NavBar::Paint(DeviceContextHandle dc, const Fonts& fonts)
             int textRight = ir.rc.right - 10;
             if (!it.badge.empty()) textRight -= 52;
             Rect rcTx = { ir.rc.left + 40, ir.rc.top, textRight, ir.rc.bottom };
-            COLORREF txCol = it.disabled ? p.textDisabled
-                                        : (active ? p.primaryText : p.text);
+            Color txCol = it.disabled ? p.textDisabled
+                                       : (active ? p.primaryText : p.text);
             g.Text(rcTx, it.label,
                    active ? FontRole::Title : FontRole::Body,
                    txCol,
@@ -360,7 +359,7 @@ void NavBar::Paint(DeviceContextHandle dc, const Fonts& fonts)
                 int bw = g.MeasureWidth(it.badge, FontRole::Meta) + 14;
                 Rect rcB = { ir.rc.right - 8 - bw, ir.rc.top + 8,
                              ir.rc.right - 8, ir.rc.top + 24 };
-                COLORREF bg, tx;
+                Color bg, tx;
                 if (it.disabled) {
                     bg = RGB(239, 241, 244); tx = RGB(143, 149, 158);
                 } else if (it.badgeOk) {
@@ -441,7 +440,9 @@ PaintDC::PaintDC(HWND hwnd, bool useBackBuffer, BackBuffer* cache)
 {
     m_wdc = BeginPaint(hwnd, &m_ps);
     m_began = true;
-    GetClientRect(hwnd, &m_client);
+    RECT client = {};
+    GetClientRect(hwnd, &client);
+    m_client = Rect{ client.left, client.top, client.right, client.bottom };
 
     // BeginPaint hands back exactly the region that changed. Honour it:
     // the caller (Shell::Paint) clips to this and we blit only this. A
@@ -450,10 +451,14 @@ PaintDC::PaintDC(HWND hwnd, bool useBackBuffer, BackBuffer* cache)
     m_update = m_client;
     if (m_ps.rcPaint.right > m_ps.rcPaint.left &&
         m_ps.rcPaint.bottom > m_ps.rcPaint.top) {
-        m_update.left   = m_ps.rcPaint.left   > m_client.left   ? m_ps.rcPaint.left   : m_client.left;
-        m_update.top    = m_ps.rcPaint.top    > m_client.top    ? m_ps.rcPaint.top    : m_client.top;
-        m_update.right  = m_ps.rcPaint.right  < m_client.right  ? m_ps.rcPaint.right  : m_client.right;
-        m_update.bottom = m_ps.rcPaint.bottom < m_client.bottom ? m_ps.rcPaint.bottom : m_client.bottom;
+        const Rect paint{ static_cast<int>(m_ps.rcPaint.left),
+                          static_cast<int>(m_ps.rcPaint.top),
+                          static_cast<int>(m_ps.rcPaint.right),
+                          static_cast<int>(m_ps.rcPaint.bottom) };
+        m_update.left   = paint.left   > m_client.left   ? paint.left   : m_client.left;
+        m_update.top    = paint.top    > m_client.top    ? paint.top    : m_client.top;
+        m_update.right  = paint.right  < m_client.right  ? paint.right  : m_client.right;
+        m_update.bottom = paint.bottom < m_client.bottom ? paint.bottom : m_client.bottom;
     }
     if (m_update.right <= m_update.left || m_update.bottom <= m_update.top)
         m_update = m_client;
@@ -508,7 +513,9 @@ PaintDC::PaintDC(HWND hwnd, bool useBackBuffer, BackBuffer* cache)
         // background: transparency then degrades to the correct colour
         // instead of garbage.
         gfx::Brush bgBrush(Pal().bg);
-        FillRect(m_mem, &m_update, bgBrush);
+        RECT upd = { m_update.left, m_update.top, m_update.right,
+                     m_update.bottom };
+        FillRect(m_mem, &upd, bgBrush);
     }
 }
 
@@ -536,7 +543,7 @@ void PaintDC::Flush()
         // Blit only what changed. The BeginPaint DC is itself clipped to
         // the true update region, so a bounding-box copy can never spill
         // onto anything that was still valid.
-        const RECT& u = m_update;
+        const Rect& u = m_update;
         BitBlt(m_wdc, u.left, u.top, u.right - u.left, u.bottom - u.top,
                m_mem, u.left, u.top, SRCCOPY);
     }
@@ -558,7 +565,7 @@ int ItemFromPoint(HWND listbox, POINT clientPt)
 
 } // namespace list
 
-void DrawEmptyState(HDC dc, const RECT& rc, const Fonts& fonts,
+void DrawEmptyState(HDC dc, const Rect& rc, const Fonts& fonts,
                     const EmptyState& state)
 {
     const Palette& p = Pal();

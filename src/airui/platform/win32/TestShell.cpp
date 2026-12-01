@@ -125,7 +125,7 @@ bool TestShell::ExportDrawCallsToFile(const std::wstring& path) const
     file << L"[\n";
     for (size_t i = 0; i < m_drawCalls.size(); ++i) {
         const auto& dc = m_drawCalls[i];
-        auto hex = [](COLORREF c)->std::wstring {
+        auto hex = [](Color c)->std::wstring {
             std::wostringstream ss;
             ss << L'#' << std::hex << std::uppercase << std::setfill(L'0')
                << std::setw(6) << (c & 0xFFFFFF);
