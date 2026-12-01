@@ -230,12 +230,20 @@ core 27 + `win32/airui` 13 + `skia/airui` 5）。`scripts/public-headers-exempt.
 - 中立 POD：`Rect`（含 `Offset` / `Inflated` / `Intersect` / `Union` /
   `Contains` / `ContainsOpen`）/ `Point` / `Color` / `TextFormat` / `DateTime` /
   `DrawItemInfo` / `MeasureItemInfo` / `MessageInfo`。
-- **命中测试边界（2026-11-27 统一）**：`Rect::Contains(Point)` 是**闭区间**
-  `[left,right] x [top,bottom]`，与原生 `PtInRect` 一致，页面点击命中也依赖它；
-  `Rect::ContainsOpen(Point)` 是**半开** `[left,right) x [top,bottom)`，用于把
-  表面切成相邻格子。此前 `Contains` 半开、`NeutralWin32::HitRect` 闭区间，
-  同一页面存在两套边界（差 1px）；现由 `tests/test_core_layout.cpp` 的
-  `contains:` / `containsOpen:` 断言锁定，改语义必须同步改测试。
+- **命中测试边界（2026-12-02 实测复核）**：`Rect::Contains(Point)` 是**闭区间**
+  `[left,right] x [top,bottom]`；`Rect::ContainsOpen(Point)` 是**半开**
+  `[left,right) x [top,bottom)`。本文此前写「`Contains` 与原生 `PtInRect` 一致」
+  是**错的**：2026-12-02 用 user32 P/Invoke 实测
+  `PtInRect((0,0,10,10), (10,5))` / `(5,10)` / `(10,10)` 全部返回 `False`，
+  即原生在右/下是**排他**的，`Contains` 比它宽 1px。现已统一为「自绘命中
+  一律 `Contains`」：core 控件、`ShellCore::HitTestNav`、页面
+  `arecord::detail::Hit`、导航 `NavBar::HitTest`、gallery `HitRect` 都走它，
+  页面/画廊不再调原生判定（这会让右/下边界点击区较旧实现宽 1px，属本次
+  有意的语义统一）。仍保留原生判定的只有 OS 边界：无障碍 `accHitTest`
+  （系统传屏幕坐标、按系统语义回答）。**空/退化矩形必须由调用方用
+  `!r.Empty() && r.Contains(p)` 拒绝**，因为原生对零面积矩形返回 false。
+  `tests/test_core_layout.cpp` 的 `contains:` / `containsOpen:` 断言锁定语义，
+  改语义必须同步改测试。
 
 - **传递包含的坑**：清零一个公开头后，所有**依赖它传递提供平台类型**的
   `.cpp` 都会断链，必须在那些 `.cpp` 里显式 `#include <windows.h>`
@@ -794,6 +802,28 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   `check-public-headers-clean` PASSED（45 受检 / 0 豁免 / 228 文件 /
   0 平台引用）。范围外：`src/core/App.cpp`、`src/gallery/main.cpp`、
   `src/pages/NeutralWin32.h`。
+- 批次 33（2026-12-02，跟进三十一）：检查去平台化残留 + 统一命中边界。
+  上一轮的 11 处范围外 `RECT` / `COLORREF` 逐一核查后确认全是 OS 边界
+  （`App.cpp:769` 的 `MONITORINFO.rcWork`、`:802` 的 `GetWindowRect` 输出、
+  gallery 与 `NeutralWin32.h` 的适配器 / 临时量），不属框架自有结构，未改。
+  顺带发现三处文档（`AGENTS.md`、`types.h` 注释、`test_core_layout.cpp`
+  注释）写着「`Contains` 与原生 `PtInRect` 一致」是错的：实测
+  `PtInRect((0,0,10,10),(10,5))` / `(5,10)` / `(10,10)` 均为 `False`，
+  原生右/下排他，`Contains` 宽 1px。统一为「自绘命中一律 `Contains`」：
+  改 `NeutralWin32.h` 的 `Hit`（并改用 `Rect::Inflated` / `Offset`，删掉
+  三个原生适配器）、gallery 的 `HitRect`（删本地适配器）、
+  `Controls.cpp` 的 `NavBar::HitTest`（删 `ToRect`）、`Widgets.cpp` 的按钮
+  松手判定；空矩形统一 `!r.Empty() && r.Contains(p)`。无障碍的
+  `accHitTest` 仍用原生判定（系统传屏幕坐标、按系统语义回答）。**实测**：
+  导航项右边界 200，改动后 `x=200` 命中、`x=201/202` 不命中（`PtInRect`
+  下 200 必不命中）；96 DPI 五张静态帧 `diff=0`，机器配置页差异是 5 条
+  11~12 行高的数值文字带（214-225 / 362-372 / 414-424 / 510-520 /
+  588-598），侧栏 / 标题 / 状态栏差异 0，同二进制自比也出现同样的带。
+  **门禁**：x64 全量 `BUILD=0`、ctest 34/34、两个 Skia 语法目标退出 0、
+  `check-public-headers` 自包含 PASSED、x86 `airecord` +
+  `airui_textbox_lab` 退出 0、`check-core-clean` PASSED（57/0）、
+  `check-public-headers-clean` PASSED（45 受检 / 0 豁免 / 228 文件 /
+  0 平台引用）。
 - 平台层剥离（§ 5）**公开头阶段已全部完成**：批次 1~6 落地——`types.h` 的
   static_assert + 平台中立别名（含 `vkey::*` / `mb::*` / `dt::*`）、4 个头
   清零签名（Responsive/ThemeJson/DrawCall/Accessibility/Fonts）、15 个 Win32
