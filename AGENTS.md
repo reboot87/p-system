@@ -766,6 +766,34 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   `airui_textbox_lab` 退出 0、`check-core-clean` PASSED（57/0）、
   `check-public-headers-clean` PASSED（45 受检 / 0 豁免 / 228 文件 /
   0 平台引用）、`check-public-headers` 自包含 PASSED。
+- 批次 32（2026-12-01，跟进三十）：Win32 后端矩形 / 颜色去平台化。
+  `src/airui/platform/win32` 里框架自有的 `RECT` / `COLORREF` 改为 core 的
+  `air::ui::Rect` / `Color`，Win32 类型只留在 OS/GDI 调用边界。改 18 个文件：
+  `Canvas` / `Controls` / `Gfx` / `OverlayWindow` / `PaintFrame` / `Shell` /
+  `TestShell` / `ThemeJson` / `Widgets`、`internal/` 的 `CanvasPainter` /
+  `Controls` / `Gfx` / `GfxPainter` / `ObservableListBox` / `OverlayWindow` /
+  `PaintFrame` / `TestShell`、`tests/test_paint_frame.cpp`。
+  要点：`gfx::*` 接口直接收 `Rect` / `Color`（`Gfx.cpp` 内部 `ToNative(Rect)`
+  一次字段复制）；`PaintFrame` 的 `TextOp` / `Gfx*` shim / `RecordText` 改中立
+  类型，`ReplayText` 在 `SetTextColor` / `DrawTextW` 处转回；`DrawButton` /
+  `DrawEmptyState` / `PaintDC::client()/update()` 改 `Rect`，构造时转换
+  `GetClientRect` 与 `PAINTSTRUCT.rcPaint`；`OverlayWindow::Create` / `Move`
+  收 `Rect`；`TestShell` 虚拟窗口矩形改 `Rect`；`ThemeJson::ColorToHex` 走
+  `ColorR/G/B`。`DrawItemInfo::rcItem` 本来就是 `Rect`，`Widgets.cpp` 直接
+  透传。`GetClientRect` / `rcPaint` / `WM_NCCALCSIZE` / `LB_GETITEMRECT` /
+  `DrawTextW` 输出矩形等临时结构保留 `RECT`，在调用点转换。
+  **实测计数**（`git grep -o`，含注释）：`src` 内 `RECT` 191→108、
+  `COLORREF` 106→9；`platform/win32` 内 `RECT` 180→97、`COLORREF` 106→9。
+  剩余 9 处 `COLORREF` 全在 GDI 边界或说明性注释。**实测像素**：强制
+  `--paint-backend=gdi`、客户区 1120x780，总览 / 剪贴板 / 切回总览 /
+  144 DPI 后回 96 DPI 全部 `diff=0`；机器配置页 `diff=121`，bbox
+  `(382,414)-(400,424)` 落在 2 秒刷新的进度条区域，同一二进制连续两次抓该页
+  自身也有 `diff=337`，属动态数据。**门禁**：x64 全量 `BUILD=0`、`ctest` 34/34、
+  两个 Skia 语法目标退出 0、`check-public-headers` 自包含 PASSED、x86
+  `airecord` + `airui_textbox_lab` 退出 0、`check-core-clean` PASSED（57/0）、
+  `check-public-headers-clean` PASSED（45 受检 / 0 豁免 / 228 文件 /
+  0 平台引用）。范围外：`src/core/App.cpp`、`src/gallery/main.cpp`、
+  `src/pages/NeutralWin32.h`。
 - 平台层剥离（§ 5）**公开头阶段已全部完成**：批次 1~6 落地——`types.h` 的
   static_assert + 平台中立别名（含 `vkey::*` / `mb::*` / `dt::*`）、4 个头
   清零签名（Responsive/ThemeJson/DrawCall/Accessibility/Fonts）、15 个 Win32

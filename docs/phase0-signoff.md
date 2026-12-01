@@ -61,7 +61,7 @@
 
 - ~~TextBox/ListBox 行为重写（保持 Win32 原生）~~ — **已完成（2026-11-23）**：两者均自绘（窗口类 `AirUITextBox`/`AirUIListBox`），编辑/选区/IME/剪贴板/滚动/键盘全部库内自实现，消息级探测（`WM_GETTEXT`/`LB_GETCOUNT` 等）保留；详见 `ROADMAP.md` 2026-11-23 进度日志
 - Skia 引入、跨平台窗口/绘制（Phase 1/2）
-- `RECT/COLORREF` 全量替换（仅 core 层禁止平台，Win32 层保留）
+- ~~`RECT/COLORREF` 全量替换（仅 core 层禁止平台，Win32 层保留）~~ — **已完成（2026-12-01）**：框架自有的矩形/颜色改为 `Rect`/`Color`，仅 OS/GDI 调用边界保留原生类型（`src` 内 `RECT` 191→108、`COLORREF` 106→9）；详见 `ROADMAP.md` 2026-12-01 的「跟进三十」
 
 ## 下一步
 

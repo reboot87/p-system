@@ -47,7 +47,7 @@
 | 项 | 状态 | 说明 / 证据 |
 |---|---|---|
 | TextBox / ListBox 行为重写 | ✅ 已完成 | 自绘（`AirUITextBox` / `AirUIListBox` 窗口类），不再依赖原生 EDIT/LISTBOX 行为；core 多行布局（`WrapText`/`LineOfIndex`/`IndexAtX`/`MoveVertically`/`ScrollToCaret`）+ IME/剪贴板/滚轮/键盘自实现；`WM_GETTEXT`/`LB_GETCOUNT` 等消息级探测保留（`test_ui` 按 `Edit`/`ListBox` 别名查找）。详见进度日志 2026-11-23 |
-| `RECT` / `COLORREF` 全量替换 | 未做 | 仅 core 层禁平台类型，Win32 层保留（`phase0-signoff.md:64`） |
+| `RECT` / `COLORREF` 替换 | ✅ 已完成（框架层） | Win32 后端自有的矩形/颜色换成 `air::ui::Rect` / `Color`：`src` 内 `RECT` 191→108、`COLORREF` 106→9，`platform/win32` 内 `RECT` 180→97、`COLORREF` 106→9；剩下的是 OS/GDI 边界（`SetTextColor`、`CreateSolidBrush/CreatePen`、`DrawTextW` 的矩形、`GetClientRect`/`rcPaint` 等临时结构）。`App.cpp`、gallery 入口、`NeutralWin32.h` 不在本轮范围（`phase0-signoff.md:64`） |
 
 ### D. 测试 / CI 缺口
 | 项 | 状态 | 说明 / 证据 |
@@ -86,7 +86,7 @@
 2. ✅ 完成 `IWindow` 完整事件注入（键盘 / 鼠标 / 焦点 / 缩放 / DPI）。
 3. ✅ `NavBar` / `Caption` / `StatusBar` 迁入 ShellCore HAL（状态与布局层；像素仍由后端负责，符合设计契约）。
 4. ✅ TextBox / ListBox 行为重写（去 Win32 原生依赖，改为自绘 + 平台适配，2026-11-23）。
-5. Win32 层 `RECT` / `COLORREF` 逐步替换为平台无关类型。
+5. ✅ Win32 层 `RECT` / `COLORREF` 替换为平台无关类型（框架层完成，OS/GDI 调用边界保留原生类型，2026-12-01）。
 6. 把 `test_ui` 编排进 ctest（启动 `airecord.exe` + IPC 断言）。
 7. 落地 App 业务模块：**文件监控**、**打印监控**插件。
 
@@ -878,3 +878,12 @@
   - **实测**：修前 总览 → 剪贴板 → 总览 `diff=33048`、bbox `(236,648)-(721,715)`；修后同一路径 `diff=0`。探针仍在：`id=1009 visible=False rect=(664,786)-(1150,854)`（屏幕坐标，等于分页条的客户区矩形）。分页条现在真正可见——写入 15 条剪贴板记录后，分页区渲染出「‹ / 1 / 2-7 / … / 18 / ›」。
   - **同页另一处差异**：同一次往返后总览页还剩 86 像素差异，bbox `(985,486)-(991,528)`，落在详情面板的实时条目列表上，属数据刷新而不是布局残留。
   - **门禁**：x64 全量 Release `BUILD=0`、`ctest` **34/34**、`airui_skia_mock_syntax` / `airui_skia_winport_syntax` 退出 0、x86 `airecord` + `airui_textbox_lab` 退出 0、`check-core-clean` PASSED（57 文件 / 0 引用）、`check-public-headers-clean` PASSED（45 受检 / 0 豁免 / 228 文件 / 0 平台引用）、`check-public-headers` 自包含 PASSED。
+
+- **2026-12-01（跟进三十）：Win32 后端矩形 / 颜色去平台化（`RECT` / `COLORREF` → `Rect` / `Color`）**
+  - **范围**：`src/airui/platform/win32` 里框架自有的 `RECT` / `COLORREF` 改为 core 的中立类型 `air::ui::Rect` / `Color`，Win32 类型只留在 OS/GDI 调用边界。共改 18 个文件（`Canvas` / `Controls` / `Gfx` / `OverlayWindow` / `PaintFrame` / `Shell` / `TestShell` / `ThemeJson` / `Widgets`，`internal/` 的 `CanvasPainter` / `Controls` / `Gfx` / `GfxPainter` / `ObservableListBox` / `OverlayWindow` / `PaintFrame` / `TestShell`，以及 `tests/test_paint_frame.cpp`）。
+  - **做法**：`gfx::*` 的接口直接收 `Rect` / `Color`，仅在 `Gfx.cpp` 内部用 `ToNative(Rect)` 做一次字段复制；`PaintFrame` 的 `TextOp` / `Gfx*` shim / `RecordText` 改中立类型，`ReplayText` 在 `SetTextColor` / `DrawTextW` 处转回原生；`DrawButton` / `DrawEmptyState` / `PaintDC`（`client()` / `update()`）改 `Rect`，构造函数里转换 `GetClientRect` 与 `PAINTSTRUCT.rcPaint`；`OverlayWindow::Create` / `Move` 收 `Rect`；`TestShell` 的虚拟窗口矩形改 `Rect`；`ThemeJson` 的 `ColorToHex` 走 `ColorR/G/B`。`DrawItemInfo::rcItem` 本来就是 `Rect`，`Widgets.cpp` 直接透传，不再来回转换。
+  - **保留原生类型的边界**：`GetClientRect` / `GetWindowRect` / `rcPaint` / `WM_NCCALCSIZE` / `LB_GETITEMRECT` / `DrawTextW` 的输出矩形等临时结构照旧用 `RECT`，在调用点转换；`SetTextColor`、`CreateSolidBrush` / `CreatePen`、`GetRValue` 等 GDI 入口用 `COLORREF`。
+  - **实测计数**（`git grep -o`，含注释）：`src` 内 `RECT` 191→108、`COLORREF` 106→9；`platform/win32` 内 `RECT` 180→97、`COLORREF` 106→9。剩余 9 处 `COLORREF` 全在 GDI 边界或说明性注释：`Gfx.cpp` 的 `SetTextColor`、`PaintFrame` 的 `ToWin(Color)`、`Shell.cpp` 三个 `static COLORREF` 颜色缓存、`Gfx.h` 的 `CreateSolidBrush` / `CreatePen` 转换、`GdiPainter.h` 的布局说明。
+  - **行为验证（96 DPI 逐像素）**：强制 `--paint-backend=gdi` + `--no-activate --no-service`，客户区 1120x780：总览 `diff=0`、剪贴板 `diff=0`、切回总览 `diff=0`、144 DPI 只换度量再回 96 DPI `diff=0`；机器配置页 `diff=121`，bbox `(382,414)-(400,424)` 落在 2 秒刷新的 CPU/内存/磁盘进度条区域，同一二进制连续两次抓取该页自身也有 `diff=337`、bbox `(342,362)-(629,424)`，属动态数据而非布局变化。
+  - **门禁**：x64 全量 Release `BUILD=0`、`ctest` **34/34**、`airui_skia_mock_syntax` / `airui_skia_winport_syntax` 退出 0、`check-public-headers` 自包含 PASSED、x86 `airecord` + `airui_textbox_lab` 退出 0、`check-core-clean` PASSED（57 文件 / 0 引用）、`check-public-headers-clean` PASSED（45 受检 / 0 豁免 / 228 文件 / 0 平台引用）。
+  - **边界**：`src/core/App.cpp`、`src/gallery/main.cpp`、`src/pages/NeutralWin32.h` 本轮未动（分别是产品入口的 Win32 消息桥与画廊 / 中立适配层），`src` 剩余 108 个 `RECT` 里有 11 处在这三个文件，其余都是 `platform/win32` 的调用边界与临时结构。
