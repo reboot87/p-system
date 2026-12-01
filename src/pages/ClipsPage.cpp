@@ -9,7 +9,8 @@ using namespace arecord;
 
 namespace {
 
-// 服务离线横幅高度（px）。离线时内容区顶部显示一条红色告警条。
+// 服务离线横幅高度（96 DPI 设计值）。离线时内容区顶部显示一条红色告警条。
+// 用 Px() 换算后再用，见 OnLayout / OnPaint。
 constexpr int kBannerH = 28;
 
 // 列表行内三个操作钮的几何，以「行的左上角」为原点。
@@ -20,12 +21,12 @@ constexpr int kBannerH = 28;
 // 其余每一行的图标都是错位的（点不到，也悬停不上）。
 void OpRects(int itemW, air::ui::Rect out[3])
 {
-    // 与卡片一致的左右内缩：左 2 / 右 6，顶 3，底 9
-    const int right = itemW - 6;
-    int bx = right - 12 - 3 * 26 - 2 * 6;
+    // 与卡片一致的左右内缩：左 2 / 右 6，顶 3，底 9（96 DPI 设计值）
+    const int right = itemW - Px(6);
+    int bx = right - Px(12) - 3 * Px(26) - 2 * Px(6);
     for (int i = 0; i < 3; ++i) {
-        out[i] = air::ui::Rect{ bx, 3 + 15, bx + 26, 3 + 41 };
-        bx += 32;
+        out[i] = air::ui::Rect{ bx, Px(3) + Px(15), bx + Px(26), Px(3) + Px(41) };
+        bx += Px(32);
     }
 }
 
@@ -47,9 +48,9 @@ void ClipsPage::CreateControls()
     m_searchChip = &CreateCustom({ IDC_SEARCH_CHIP, true });
     m_searchChip->OnPaint([](Canvas& g, const air::ui::Rect& rc) {
         air::ui::Rect r = { rc.left + 1, rc.top, rc.right - 1, rc.bottom };
-        g.FillRound(r, Pal().chipBg, 4);
-        g.Stroke(r, Pal().chipBorder, 4);
-        air::ui::Rect rk = { r.left + 6, r.top, r.right - 4, r.bottom };
+        g.FillRound(r, Pal().chipBg, Px(4));
+        g.Stroke(r, Pal().chipBorder, Px(4));
+        air::ui::Rect rk = { r.left + Px(6), r.top, r.right - Px(4), r.bottom };
         g.Text(rk, L"Ctrl+Shift+V", FontRole::Meta, RGB(110, 116, 125),
                DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_NOPREFIX);
     });
@@ -67,10 +68,10 @@ void ClipsPage::CreateControls()
         // 两笔对角线画「×」（Canvas 无直线 API，走 GDI 逃生舱）
         air::ui::DeviceContextHandle hdc = g.Native();
         HGDIOBJ oldPen = SelectObject(
-            arecord::detail::Dc(hdc), CreatePen(PS_SOLID, 2, press ? p.text : p.textSub));
+            arecord::detail::Dc(hdc), CreatePen(PS_SOLID, Px(2), press ? p.text : p.textSub));
         const int cx = (rc.left + rc.right) / 2;
         const int cy = (rc.top + rc.bottom) / 2;
-        const int a  = (rc.bottom - rc.top) / 2 - 5;   // × 约 10px 见方
+        const int a  = (rc.bottom - rc.top) / 2 - Px(5);   // × 约 10px 见方（96 DPI）
         MoveToEx(arecord::detail::Dc(hdc), cx - a, cy - a, nullptr); LineTo(arecord::detail::Dc(hdc), cx + a, cy + a);
         MoveToEx(arecord::detail::Dc(hdc), cx - a, cy + a, nullptr); LineTo(arecord::detail::Dc(hdc), cx + a, cy - a);
         SelectObject(arecord::detail::Dc(hdc), oldPen);
@@ -84,7 +85,7 @@ void ClipsPage::CreateControls()
     });
 
     // ---- 记录列表 ----
-    m_list = &CreateListBox({ IDC_LIST, 54 });
+    m_list = &CreateListBox({ IDC_LIST, Px(54) });
     // 多选（第 3 项）：Ctrl/Shift+点击语义由 ListBox 处理（wParam 修饰位）；
     // 页面维护 m_selEntry 作为「主选项」驱动详情面板，右键菜单给批量操作。
     m_list->SetMultiSelect(true);
@@ -243,7 +244,7 @@ void ClipsPage::SyncVisibility()
 void ClipsPage::OnLayout(const air::ui::Rect& content)
 {
     // 服务离线时顶部让出横幅高度，内容整体下移；横幅在 OnPaint 画。
-    m_bannerH = m_app.IsServiceOffline() ? kBannerH : 0;
+    m_bannerH = m_app.IsServiceOffline() ? Px(kBannerH) : 0;
     m_content = content;
     m_content.top += m_bannerH;
     Relayout();
@@ -260,10 +261,10 @@ void ClipsPage::Relayout()
     air::ui::Rect content = m_content;
 
     // ---- 工具条：搜索框 ----
-    int searchW = 320;
-    if (searchW > content.right - content.left - 420)
-        searchW = content.right - content.left - 420;
-    if (searchW < 160) searchW = 160;
+    int searchW = Px(320);
+    if (searchW > content.right - content.left - Px(420))
+        searchW = content.right - content.left - Px(420);
+    if (searchW < Px(160)) searchW = Px(160);
 
     const int kSearchBoxH = m.searchH;
     m_rcSearchBox = { content.left, content.top,
@@ -275,9 +276,9 @@ void ClipsPage::Relayout()
     // 快捷键提示 chip：右对齐，与搜索框同高居中
     {
         int chipW = m_shell->MeasureTextWidth(L"Ctrl+Shift+V",
-                                              FontRole::Meta) + 12;
-        int chipH = 18;
-        int cx = m_rcSearchBox.right - chipW - 6;
+                                              FontRole::Meta) + Px(12);
+        int chipH = Px(18);
+        int cx = m_rcSearchBox.right - chipW - Px(6);
         int cy = m_rcSearchBox.top + (kSearchBoxH - chipH) / 2;
         m_searchChip->Move(cx, cy, chipW, chipH);
     }
@@ -286,39 +287,39 @@ void ClipsPage::Relayout()
     // 按文本状态决定——避免每次 Relayout 都重测 chip 宽度）
     if (m_searchClear) {
         int chipW = m_shell->MeasureTextWidth(L"Ctrl+Shift+V",
-                                              FontRole::Meta) + 12;
-        const int sz = 22;
-        int cx = m_rcSearchBox.right - chipW - 6 - sz - 4;
+                                              FontRole::Meta) + Px(12);
+        const int sz = Px(22);
+        int cx = m_rcSearchBox.right - chipW - Px(6) - sz - Px(4);
         int cy = m_rcSearchBox.top + (kSearchBoxH - sz) / 2;
         m_rcSearchClear = { cx, cy, cx + sz, cy + sz };
         m_searchClear->Move(cx, cy, sz, sz);
     }
     SyncSearchClearButton();
 
-    m_rcAddBtn = { content.right - 112, content.top + 1,
-                   content.right, content.top + 35 };
+    m_rcAddBtn = { content.right - Px(112), content.top + Px(1),
+                   content.right, content.top + Px(35) };
 
     // ---- 类型筛选胶囊 ----
     {
         const wchar_t* labels[4] = { L"全部", L"文本", L"链接", L"手动" };
-        int cx = content.left + searchW + 14;
-        int cy = content.top + 4;
+        int cx = content.left + searchW + Px(14);
+        int cy = content.top + Px(4);
         for (int i = 0; i < 4; ++i) {
             int w = m_shell->MeasureTextWidth(labels[i], FontRole::Meta);
-            m_rcChips[i] = { cx, cy, cx + w + 24, cy + 28 };
-            cx = m_rcChips[i].right + 8;
+            m_rcChips[i] = { cx, cy, cx + w + Px(24), cy + Px(28) };
+            cx = m_rcChips[i].right + Px(8);
         }
     }
 
     // ---- 详情面板 / 列表区 ----
-    const int kDetailW = 300;
-    m_rcDetail = { content.right - kDetailW, content.top + 48,
+    const int kDetailW = Px(300);
+    m_rcDetail = { content.right - kDetailW, content.top + Px(48),
                    content.right, content.bottom };
-    m_rcListCard = { content.left, content.top + 48,
-                     m_rcDetail.left - 14, content.bottom };
+    m_rcListCard = { content.left, content.top + Px(48),
+                     m_rcDetail.left - Px(14), content.bottom };
 
     // ---- 表单卡 ----
-    const int FormH = 194;
+    const int FormH = Px(194);
     if (m_formOpen || m_editingId) {
         m_rcFormCard = { m_rcListCard.left, m_rcListCard.bottom - FormH,
                          m_rcListCard.right, m_rcListCard.bottom };
@@ -327,14 +328,14 @@ void ClipsPage::Relayout()
     }
 
     air::ui::Rect rcList = m_rcListCard;
-    if (m_formOpen) rcList.bottom = m_rcFormCard.top - 10;
+    if (m_formOpen) rcList.bottom = m_rcFormCard.top - Px(10);
 
     // 3c：分页条占列表卡片底部一条（list 只占上方，页面在条上自绘页码）。
-    const int kPagerH = 76;
-    m_rcPager = { m_rcListCard.left + 12, m_rcListCard.bottom - kPagerH,
-                  m_rcListCard.right - 12, m_rcListCard.bottom - 8 };
+    const int kPagerH = Px(76);
+    m_rcPager = { m_rcListCard.left + Px(12), m_rcListCard.bottom - kPagerH,
+                  m_rcListCard.right - Px(12), m_rcListCard.bottom - Px(8) };
     if (!m_formOpen && m_rcPager.bottom > m_rcPager.top)
-        rcList.bottom = m_rcPager.top - 6;
+        rcList.bottom = m_rcPager.top - Px(6);
     if (rcList.bottom < rcList.top + m.groupH)
         rcList.bottom = rcList.top + m.groupH;
     m_list->Move(rcList.left, rcList.top,
@@ -354,20 +355,20 @@ void ClipsPage::Relayout()
 
     // ---- 表单卡内部控件 ----
     if (m_formOpen && !m_editingId) {
-        int fx = m_rcFormCard.left + 16;
-        int fw = (m_rcFormCard.right - m_rcFormCard.left) - 32;
-        int contentY = m_rcFormCard.top + 16 + 22 + 8;
-        m_rcManualBox = { fx, contentY, fx + fw, contentY + 88 };
-        m_manualEdit->Move(fx, contentY, fw, 88);
+        int fx = m_rcFormCard.left + Px(16);
+        int fw = (m_rcFormCard.right - m_rcFormCard.left) - Px(32);
+        int contentY = m_rcFormCard.top + Px(16) + Px(22) + Px(8);
+        m_rcManualBox = { fx, contentY, fx + fw, contentY + Px(88) };
+        m_manualEdit->Move(fx, contentY, fw, Px(88));
 
-        int rowY = contentY + 88 + 12;
-        int btnW = 96;
-        m_rcNoteBox = { fx, rowY, fx + fw - btnW - 12, rowY + m.inputH };
+        int rowY = contentY + Px(88) + Px(12);
+        int btnW = Px(96);
+        m_rcNoteBox = { fx, rowY, fx + fw - btnW - Px(12), rowY + m.inputH };
         m_noteEdit->Move(m_rcNoteBox.left, m_rcNoteBox.top,
                          m_rcNoteBox.right - m_rcNoteBox.left, m.inputH);
         m_saveBtn->Move(fx + fw - btnW, rowY, btnW, m.inputH);
-        m_rcFormClose = { m_rcFormCard.right - 62, m_rcFormCard.top + 14,
-                          m_rcFormCard.right - 16, m_rcFormCard.top + 36 };
+        m_rcFormClose = { m_rcFormCard.right - Px(62), m_rcFormCard.top + Px(14),
+                          m_rcFormCard.right - Px(16), m_rcFormCard.top + Px(36) };
         m_rcNoteMulti = {};
     }
     // ---- 备注编辑态：多行框覆盖详情面板备注区 ----
@@ -377,7 +378,8 @@ void ClipsPage::Relayout()
         // 自绘控件自带边框，直接铺满备注区（不再为父窗口边框内缩）
         m_noteMulti->Move(nb.left, nb.top,
                           nb.right - nb.left, nb.bottom - nb.top);
-        m_saveBtn->Move(m_rcDetail.left + 16, nb.bottom + 10, 96, 30);
+        m_saveBtn->Move(m_rcDetail.left + Px(16), nb.bottom + Px(10),
+                        Px(96), Px(30));
         m_rcFormClose = {};
         m_rcNoteBox = {};
         m_rcManualBox = {};
@@ -391,14 +393,14 @@ void ClipsPage::Relayout()
 // 详情面板「备注」框几何（布局与绘制共用）
 air::ui::Rect ClipsPage::DetailNoteBox(air::ui::Rect d)
 {
-    int y = d.top + 14;      // "详情"
-    y += 20 + 10;            // 类型胶囊
-    y += 22 + 10;            // 内容框
-    y += 96 + 14;            // "属性"
-    y += 18 + 4;             // 属性行
-    y += 4 * 22 + 12;        // "备注"
-    y += 18 + 8;             // 备注框
-    return { d.left + 16, y, d.right - 16, y + 64 };
+    int y = d.top + Px(14);        // "详情"
+    y += Px(20) + Px(10);          // 类型胶囊
+    y += Px(22) + Px(10);          // 内容框
+    y += Px(96) + Px(14);          // "属性"
+    y += Px(18) + Px(4);           // 属性行
+    y += 4 * Px(22) + Px(12);      // "备注"
+    y += Px(18) + Px(8);           // 备注框
+    return { d.left + Px(16), y, d.right - Px(16), y + Px(64) };
 }
 
 // ============================================================
@@ -418,8 +420,8 @@ void ClipsPage::SyncSearchClearButton()
 
     // 搜索框右内边距 = chip 区域（常驻）+ 清空按钮（非空时）。
     // 文字最多排到可见内容区左缘，任何时刻都不被上层控件压住。
-    int chipW = m_shell->MeasureTextWidth(L"Ctrl+Shift+V", FontRole::Meta) + 12;
-    m_search->SetRightInset(chipW + 10 + (nonEmpty ? 22 + 4 : 0));
+    int chipW = m_shell->MeasureTextWidth(L"Ctrl+Shift+V", FontRole::Meta) + Px(12);
+    m_search->SetRightInset(chipW + Px(10) + (nonEmpty ? Px(22) + Px(4) : 0));
 }
 
 int ClipsPage::TypeOfEntry(const UiEntry& e)
@@ -673,7 +675,7 @@ void ClipsPage::OnPaint(Canvas& g, const air::ui::Rect& content)
 {
     // 离线态实时切换：按当前状态刷新横幅高度并重排（OnLayout 之外被调时
     // 也能让内容随横幅上下移动，命中测试与绘制保持一致）。
-    const int wantBanner = m_app.IsServiceOffline() ? kBannerH : 0;
+    const int wantBanner = m_app.IsServiceOffline() ? Px(kBannerH) : 0;
     if (wantBanner != m_bannerH) {
         m_bannerH = wantBanner;
         m_content = content;
@@ -705,7 +707,7 @@ void ClipsPage::DrawOfflineBanner(Canvas& g, const air::ui::Rect& banner)
 {
     const Palette& p = Pal();
     g.Fill(banner, p.error);
-    air::ui::Rect rcTxt = { banner.left + 14, banner.top, banner.right - 14, banner.bottom };
+    air::ui::Rect rcTxt = { banner.left + Px(14), banner.top, banner.right - Px(14), banner.bottom };
     g.Text(rcTxt, L"服务不可用 · 剪贴板记录暂存本地 · 恢复后自动同步",
            FontRole::Body, p.textInverse,
            DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_NOPREFIX);
@@ -768,10 +770,12 @@ void ClipsPage::DrawFormCard(Canvas& g)
     g.Stroke(r, p.split, m.radiusLg);
 
     // 左侧主色竖条 + 标题
-    air::ui::Rect bar = { r.left + 16, r.top + 20, r.left + 19, r.top + 34 };
+    air::ui::Rect bar = { r.left + Px(16), r.top + Px(20),
+                          r.left + Px(19), r.top + Px(34) };
     g.Fill(bar, p.primary);
 
-    air::ui::Rect rcFt = { r.left + 25, r.top + 16, r.right - 80, r.top + 38 };
+    air::ui::Rect rcFt = { r.left + Px(25), r.top + Px(16),
+                           r.right - Px(80), r.top + Px(38) };
     g.Text(rcFt, L"添加记录", FontRole::Section, p.text,
            DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_NOPREFIX);
 
@@ -781,7 +785,7 @@ void ClipsPage::DrawFormCard(Canvas& g)
         const bool press = m_hot.Pressed(kHotFormClose);
         if (hov || press) {
             air::ui::Rect hb = m_rcFormClose;
-            arecord::detail::Inflate(hb, 6, 1);
+            arecord::detail::Inflate(hb, Px(6), Px(1));
             g.FillRound(hb, press ? p.chipBg : p.active, m.radiusSm);
         }
         g.Text(m_rcFormClose, L"收起 ▴", FontRole::Meta,
@@ -804,7 +808,7 @@ void ClipsPage::DrawDetailPanel(Canvas& g)
 
     const std::vector<UiEntry>& entries = m_app.Entries();
     if (m_selEntry < 0 || m_selEntry >= (int)entries.size()) {
-        air::ui::Rect rcE = { d.left + 16, d.top, d.right - 16, d.bottom };
+        air::ui::Rect rcE = { d.left + Px(16), d.top, d.right - Px(16), d.bottom };
         g.Text(rcE, L"选择左侧条目查看详情", FontRole::Meta, p.textFaint,
                DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_NOPREFIX);
         return;
@@ -812,7 +816,8 @@ void ClipsPage::DrawDetailPanel(Canvas& g)
     const UiEntry& e = entries[m_selEntry];
 
     // "详情"
-    air::ui::Rect rcCap = { d.left + 16, d.top + 14, d.right - 16, d.top + 34 };
+    air::ui::Rect rcCap = { d.left + Px(16), d.top + Px(14),
+                            d.right - Px(16), d.top + Px(34) };
     g.Text(rcCap, L"详情", FontRole::Meta, RGB(143, 149, 158),
            DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_NOPREFIX);
 
@@ -826,19 +831,21 @@ void ClipsPage::DrawDetailPanel(Canvas& g)
     std::wstring pill = std::wstring(typeName) +
                         (e.source == L"Manual" ? L" · 手动添加"
                                                : L" · 来自剪贴板");
-    g.Tag(d.left + 16, d.top + 44, pill, FontRole::Meta,
+    g.Tag(d.left + Px(16), d.top + Px(44), pill, FontRole::Meta,
           p.primarySoft, p.primaryText, m.tagH);
 
     // 内容框（灰底，多行折行）
-    air::ui::Rect rcBox = { d.left + 16, d.top + 76, d.right - 16, d.top + 172 };
+    air::ui::Rect rcBox = { d.left + Px(16), d.top + Px(76),
+                            d.right - Px(16), d.top + Px(172) };
     g.FillRound(rcBox, p.sunken, m.radiusLg);
     g.Stroke(rcBox, p.split, m.radiusLg);
-    air::ui::Rect rcContent = { rcBox.left + 12, rcBox.top + 10,
-                       rcBox.right - 12, rcBox.bottom - 10 };
+    air::ui::Rect rcContent = { rcBox.left + Px(12), rcBox.top + Px(10),
+                       rcBox.right - Px(12), rcBox.bottom - Px(10) };
     g.TextBlock(rcContent, e.content, FontRole::Meta, RGB(51, 56, 63));
 
     // 属性
-    air::ui::Rect rcSec = { d.left + 16, d.top + 186, d.right - 16, d.top + 204 };
+    air::ui::Rect rcSec = { d.left + Px(16), d.top + Px(186),
+                            d.right - Px(16), d.top + Px(204) };
     g.Text(rcSec, L"属性", FontRole::Meta, RGB(143, 149, 158),
            DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_NOPREFIX);
 
@@ -848,27 +855,29 @@ void ClipsPage::DrawDetailPanel(Canvas& g)
         src, e.createdAt, typeName,
         std::to_wstring((long)e.content.size()),
     };
-    int ry = d.top + 208;
+    int ry = d.top + Px(208);
     for (int i = 0; i < 4; ++i) {
-        air::ui::Rect rcK = { d.left + 16, ry, d.left + 84, ry + 22 };
+        air::ui::Rect rcK = { d.left + Px(16), ry, d.left + Px(84), ry + Px(22) };
         g.Text(rcK, keys[i], FontRole::Meta, p.textFaint,
                DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_NOPREFIX);
-        air::ui::Rect rcV = { d.left + 88, ry, d.right - 16, ry + 22 };
+        air::ui::Rect rcV = { d.left + Px(88), ry, d.right - Px(16), ry + Px(22) };
         g.Text(rcV, vals[i], FontRole::Meta, RGB(78, 89, 105),
                DT_SINGLELINE | DT_LEFT | DT_VCENTER |
                DT_END_ELLIPSIS | DT_NOPREFIX);
-        ry += 22;
+        ry += Px(22);
     }
 
-    // 备注
-    air::ui::Rect rcNs = { d.left + 16, d.top + 308, d.right - 16, d.top + 326 };
+    // 备注：标签压在备注框上沿，几何取自同一个 DetailNoteBox，
+    // 非整数缩放（如 125% / 175%）下也不会与框错位。
+    air::ui::Rect nb = DetailNoteBox(d);
+    air::ui::Rect rcNs = { d.left + Px(16), nb.top - Px(26),
+                           d.right - Px(16), nb.top - Px(8) };
     bool noteEditing = (m_editingId != 0);
     g.Text(rcNs,
            noteEditing ? L"备注（编辑中，Esc 取消）" : L"备注（点击编辑）",
            FontRole::Meta, RGB(143, 149, 158),
            DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_NOPREFIX);
 
-    air::ui::Rect nb = DetailNoteBox(d);
     if (noteEditing) {
         // 编辑态：外观由自绘 m_noteMulti 自己画（白底+实线+焦点态），
         // 不再画旧备注，避免与编辑内容重叠
@@ -877,17 +886,18 @@ void ClipsPage::DrawDetailPanel(Canvas& g)
         const bool hov = m_hot.Hovered(kHotNoteBox);
         g.FillRound(nb, hov ? p.surface : p.noteBg, m.radiusMd);
         g.StrokeDashed(nb, hov ? p.hoverBorder : p.noteBorder, m.radiusMd);
-        air::ui::Rect rcNote = { nb.left + 10, nb.top + 8, nb.right - 10, nb.bottom - 8 };
+        air::ui::Rect rcNote = { nb.left + Px(10), nb.top + Px(8),
+                                 nb.right - Px(10), nb.bottom - Px(8) };
         g.TextBlock(rcNote, e.note, FontRole::Meta, RGB(100, 106, 115));
     }
 
     // 底部操作
-    int bw = (d.right - d.left - 32 - 16) / 3;
-    int by = d.bottom - 46;
-    m_rcDBtn[0] = { d.left + 16, by, d.left + 16 + bw, by + 32 };
-    m_rcDBtn[1] = { m_rcDBtn[0].right + 8, by,
-                    m_rcDBtn[0].right + 8 + bw, by + 32 };
-    m_rcDBtn[2] = { m_rcDBtn[1].right + 8, by, d.right - 16, by + 32 };
+    int bw = (d.right - d.left - Px(32) - Px(16)) / 3;
+    int by = d.bottom - Px(46);
+    m_rcDBtn[0] = { d.left + Px(16), by, d.left + Px(16) + bw, by + Px(32) };
+    m_rcDBtn[1] = { m_rcDBtn[0].right + Px(8), by,
+                    m_rcDBtn[0].right + Px(8) + bw, by + Px(32) };
+    m_rcDBtn[2] = { m_rcDBtn[1].right + Px(8), by, d.right - Px(16), by + Px(32) };
 
     g.Button(m_rcDBtn[0], L"复制内容", BtnStyle::Primary,
              m_hot.Hovered(kHotDBtn + 0), m_hot.Pressed(kHotDBtn + 0));
@@ -911,12 +921,12 @@ void ClipsPage::DrawListRow(Canvas& g, const ListItemDraw& item)
 
     // ---- 分组头 ----
     if (row.header) {
-        int cy = rc.top + 15;
+        int cy = rc.top + Px(15);
         int w = g.MeasureWidth(row.label, FontRole::Meta);
-        g.Text(air::ui::Rect{ rc.left + 4, rc.top, rc.right, rc.bottom }, row.label,
+        g.Text(air::ui::Rect{ rc.left + Px(4), rc.top, rc.right, rc.bottom }, row.label,
                FontRole::Meta, RGB(143, 149, 158),
                DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_NOPREFIX);
-        g.HLine(rc.left + 12 + w + 10, rc.right - 4, cy, RGB(233, 236, 241));
+        g.HLine(rc.left + Px(12) + w + Px(10), rc.right - Px(4), cy, RGB(233, 236, 241));
         return;
     }
 
@@ -925,7 +935,8 @@ void ClipsPage::DrawListRow(Canvas& g, const ListItemDraw& item)
     if (row.entry >= entries.size()) return;
     const UiEntry& e = entries[row.entry];
 
-    air::ui::Rect card = { rc.left + 2, rc.top + 3, rc.right - 6, rc.bottom - 9 };
+    air::ui::Rect card = { rc.left + Px(2), rc.top + Px(3),
+                           rc.right - Px(6), rc.bottom - Px(9) };
     g.FillRound(card, p.surface, m.radiusLg);
     g.Stroke(card,
              selected ? p.primary : (hovered ? p.hoverBorder : p.split),
@@ -953,30 +964,31 @@ void ClipsPage::DrawListRow(Canvas& g, const ListItemDraw& item)
         glyph = L"\xE8A5"; icBg = p.primarySoft; icTx = p.primary;
     }
 
-    air::ui::Rect ic = { card.left + 10, card.top + 11, card.left + 44, card.top + 45 };
-    g.IconTile(ic, glyph, FontRole::IconLarge, icBg, icTx, 8);
+    air::ui::Rect ic = { card.left + Px(10), card.top + Px(11),
+                         card.left + Px(44), card.top + Px(45) };
+    g.IconTile(ic, glyph, FontRole::IconLarge, icBg, icTx, Px(8));
 
-    int tx = ic.right + 12;
+    int tx = ic.right + Px(12);
 
     // 行1：内容 + 备注标签
-    int line1Right = card.right - 12;
-    if (hovered) line1Right -= 3 * 26 + 2 * 6 + 6;
+    int line1Right = card.right - Px(12);
+    if (hovered) line1Right -= 3 * Px(26) + 2 * Px(6) + Px(6);
 
     if (!e.note.empty()) {
         std::wstring tagTxt = L"备注: " + e.note;
         if (tagTxt.size() > 30) tagTxt = tagTxt.substr(0, 30) + L"…";
-        int tagW = g.MeasureWidth(tagTxt, FontRole::Meta) + 14;
-        air::ui::Rect rcTag = { line1Right - tagW, card.top + 8, line1Right,
-                       card.top + 26 };
-        g.FillRound(rcTag, p.warnSoft, 4);
-        g.Stroke(rcTag, p.warnBorder, 4);
+        int tagW = g.MeasureWidth(tagTxt, FontRole::Meta) + Px(14);
+        air::ui::Rect rcTag = { line1Right - tagW, card.top + Px(8), line1Right,
+                       card.top + Px(26) };
+        g.FillRound(rcTag, p.warnSoft, Px(4));
+        g.Stroke(rcTag, p.warnBorder, Px(4));
         g.Text(rcTag, tagTxt, FontRole::Meta, p.warnText,
                DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_END_ELLIPSIS |
                DT_NOPREFIX);
-        line1Right = rcTag.left - 8;
+        line1Right = rcTag.left - Px(8);
     }
 
-    air::ui::Rect rcLine1 = { tx, card.top + 9, line1Right, card.top + 30 };
+    air::ui::Rect rcLine1 = { tx, card.top + Px(9), line1Right, card.top + Px(30) };
     g.TextRow(rcLine1, gfx::OneLine(e.content), FontRole::Body, p.text);
 
     // 行2：来源 · 时间 · 字符数
@@ -984,7 +996,8 @@ void ClipsPage::DrawListRow(Canvas& g, const ListItemDraw& item)
     std::wstring meta = src + L" · " + fmt::RelTime(e.createdAt) +
                         L" · " + std::to_wstring((long)e.content.size()) +
                         L" 字符";
-    air::ui::Rect rcLine2 = { tx, card.top + 31, card.right - 12, card.top + 52 };
+    air::ui::Rect rcLine2 = { tx, card.top + Px(31), card.right - Px(12),
+                              card.top + Px(52) };
     g.TextRow(rcLine2, meta, FontRole::Meta, p.textFaint);
 
     // 悬停操作钮：复制 / 备注 / 删除
@@ -1003,7 +1016,7 @@ void ClipsPage::DrawListRow(Canvas& g, const ListItemDraw& item)
                 bg = (i == 2) ? p.errorSoft : p.selectFill;
                 fg = (i == 2) ? p.errorText : p.primary;
             }
-            g.FillRound(rb[i], bg, 6);
+            g.FillRound(rb[i], bg, Px(6));
             g.Text(rb[i], ops[i], FontRole::Icon, fg,
                    DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_NOPREFIX);
         }
