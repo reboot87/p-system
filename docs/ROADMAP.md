@@ -870,3 +870,11 @@
   - **实测（几何日志，临时插桩已移除）**：`[ov] dpi=96 content=224,58-1104,740 banner=28 cardW=285 cardH=188`、`[ov] dpi=144 content=336,80-1040,710 banner=42 cardW=222 cardH=282`；`[toolpage] dpi=96 content=224,58-1048,724 cardH=244`、`[toolpage] dpi=144 content=336,80-1040,710 cardH=366`。
   - **边界**：总览页三栏在 144 DPI 下每栏只有 222 px，描述仍会被省略号截断——这是「横向三栏不随 DPI 重排」的布局边界，不是 `Px()` 缺陷；`ClipsPage` 的表单卡（`FormH 194`）、详情面板（`kDetailW 300`）、分页条（`kPagerH 76`）与各处偏移仍写死 96 DPI，后续同样按 `Px()` 迁。
   - **门禁**：x64 全量 Release `BUILD=0`、`ctest` **34/34**、`airui_skia_mock_syntax` / `airui_skia_winport_syntax` 退出 0、x86 `airecord` + `airui_textbox_lab` 退出 0、`check-core-clean` PASSED（57 文件 / 0 引用）、`check-public-headers-clean` PASSED（45 受检 / 0 豁免 / 228 文件 / 0 平台引用）、`check-public-headers` 自包含 PASSED。
+
+- **2026-12-01（跟进二十九）：修「切到剪贴板再切回总览」残留灰块（分页探针可见）**
+  - **现象**：切到剪贴板页再切回总览，内容区底部残留一片灰块。1064x764 客户端实测：总览首帧与往返后 `diff=33048`，bbox `(236,648)-(721,715)`，填充色 `240,242,245`（即 `Pal().bg`）。
+  - **根因**：跨进程驱动用的分页探针 `m_pagerProbe`（`Static`，控件 id 1009）创建时带 `WS_VISIBLE`，`Relayout` 又用 `SWP_SHOWWINDOW` 把它摆到分页条矩形上。`Static` 在 `WM_CTLCOLORSTATIC` 里拿到 `Shell` 返回的 `Pal().bg` 刷子铺满自身矩形，于是分页条被整块刷成灰底；切到别的页面后探针仍可见，父窗口的 `WS_CLIPCHILDREN` 又把这块从总览页的绘制里排除，灰块就留在新页面上。
+  - **修法**：探针创建只保留 `WS_CHILD`（去掉 `WS_VISIBLE`），`Relayout` 只做定位（去掉 `SWP_SHOWWINDOW`，保留 `SWP_NOZORDER | SWP_NOACTIVATE`）。隐藏子窗口的 `GetWindowRect` / `GetDlgItem` 照常可读，跨进程驱动取矩形不受影响；不显示就不会触发背景刷子。
+  - **实测**：修前 总览 → 剪贴板 → 总览 `diff=33048`、bbox `(236,648)-(721,715)`；修后同一路径 `diff=0`。探针仍在：`id=1009 visible=False rect=(664,786)-(1150,854)`（屏幕坐标，等于分页条的客户区矩形）。分页条现在真正可见——写入 15 条剪贴板记录后，分页区渲染出「‹ / 1 / 2-7 / … / 18 / ›」。
+  - **同页另一处差异**：同一次往返后总览页还剩 86 像素差异，bbox `(985,486)-(991,528)`，落在详情面板的实时条目列表上，属数据刷新而不是布局残留。
+  - **门禁**：x64 全量 Release `BUILD=0`、`ctest` **34/34**、`airui_skia_mock_syntax` / `airui_skia_winport_syntax` 退出 0、x86 `airecord` + `airui_textbox_lab` 退出 0、`check-core-clean` PASSED（57 文件 / 0 引用）、`check-public-headers-clean` PASSED（45 受检 / 0 豁免 / 228 文件 / 0 平台引用）、`check-public-headers` 自包含 PASSED。

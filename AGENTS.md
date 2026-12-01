@@ -752,6 +752,20 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   **边界**：总览页 144 DPI 下每栏只有 222 px，描述仍省略号截断——三栏不随
   DPI 重排是布局边界；`ClipsPage`（`FormH 194` / `kDetailW 300` /
   `kPagerH 76` 与各处偏移）仍写死 96 DPI，后续照此迁移。
+- 批次 31（2026-12-01，跟进二十九）：修 ClipsPage 分页探针把灰底留在总览页。
+  探针 `m_pagerProbe`（`Static`，id 1009）原本带 `WS_VISIBLE` 且在 `Relayout`
+  里用 `SWP_SHOWWINDOW` 定位，`Static` 的 `WM_CTLCOLORSTATIC` 用 `Pal().bg`
+  （`240,242,245`）铺满自己的矩形——在剪贴板页盖住分页条，切走后仍留下这块
+  灰；父窗口 `WS_CLIPCHILDREN` 又让总览页画不到它。改为只 `WS_CHILD` + 纯定位
+  （`SWP_NOZORDER | SWP_NOACTIVATE`）；隐藏子窗口的 `GetWindowRect` 照常可读，
+  跨进程驱动取分页条矩形不受影响。**实测**：修前 总览↔剪贴板往返
+  `diff=33048`、bbox `(236,648)-(721,715)`；修后 `diff=0`；探针
+  `visible=False`、`rect=(664,786)-(1150,854)`（屏幕坐标）；15 条记录下分页条
+  渲染出「‹ / 1 / 2-7 / … / 18 / ›」。**门禁**：x64 全量 `BUILD=0`、
+  `ctest` 34/34、两个 Skia 语法目标退出 0、x86 `airecord` +
+  `airui_textbox_lab` 退出 0、`check-core-clean` PASSED（57/0）、
+  `check-public-headers-clean` PASSED（45 受检 / 0 豁免 / 228 文件 /
+  0 平台引用）、`check-public-headers` 自包含 PASSED。
 - 平台层剥离（§ 5）**公开头阶段已全部完成**：批次 1~6 落地——`types.h` 的
   static_assert + 平台中立别名（含 `vkey::*` / `mb::*` / `dt::*`）、4 个头
   清零签名（Responsive/ThemeJson/DrawCall/Accessibility/Fonts）、15 个 Win32
