@@ -7,8 +7,8 @@
 using namespace air::ui;
 using namespace arecord;
 
-// 服务离线横幅高度（px）：内容区顶部一条红色告警条。
-static constexpr int kBannerH = 28;
+// 服务离线横幅高度（96 DPI 设计值，绘制时经 Px() 换算）。
+static constexpr int kBannerDesignH = 28;
 
 void OverviewPage::OnShow(bool shown)
 {
@@ -20,19 +20,20 @@ void OverviewPage::OnShow(bool shown)
 void OverviewPage::OnLayout(const air::ui::Rect& content)
 {
     m_content = content;
-    m_bannerH = m_app.IsServiceOffline() ? kBannerH : 0;
+    m_bannerH = m_app.IsServiceOffline() ? Px(kBannerDesignH) : 0;
     // 离线时顶部让出横幅高度，卡片整体下移
     int y = content.top + m_bannerH;
 
     int x0 = content.left;
     int x1 = content.right;
     int W  = x1 - x0;
-    int cardW = (W - 24) / 3;
-    int cardH = 188;
+    int cardW = (W - Px(24)) / 3;
+    int cardH = Px(188);
 
     m_rcModCard[0] = { x0, y, x0 + cardW, y + cardH };
-    m_rcModCard[1] = { x0 + cardW + 12, y, x0 + cardW * 2 + 12, y + cardH };
-    m_rcModCard[2] = { x0 + cardW * 2 + 24, y, x1, y + cardH };
+    m_rcModCard[1] = { x0 + cardW + Px(12), y,
+                       x0 + cardW * 2 + Px(12), y + cardH };
+    m_rcModCard[2] = { x0 + cardW * 2 + Px(24), y, x1, y + cardH };
 }
 
 void OverviewPage::DrawModuleCard(Canvas& g, air::ui::Rect r, int idx,
@@ -56,39 +57,45 @@ void OverviewPage::DrawModuleCard(Canvas& g, air::ui::Rect r, int idx,
         g.Stroke(ring, p.selectRing, m.radiusCard + 1);
     }
 
-    // 图标块 40px
-    air::ui::Rect ic = { r.left + 16, r.top + 16, r.left + 56, r.top + 56 };
-    g.IconTile(ic, glyph, FontRole::IconLarge, icBg, icTx, 10);
+    // 图标块 40px（96 DPI 设计值）
+    air::ui::Rect ic = { r.left + Px(16), r.top + Px(16),
+                         r.left + Px(56), r.top + Px(56) };
+    g.IconTile(ic, glyph, FontRole::IconLarge, icBg, icTx, Px(10));
 
     // 右上角状态
-    g.PillRight(r.right - 16, r.top + 16, badge, FontRole::Meta,
+    g.PillRight(r.right - Px(16), r.top + Px(16), badge, FontRole::Meta,
                 badgeOk ? p.okSoft : RGB(239, 241, 244),
                 badgeOk ? p.okText : RGB(143, 149, 158));
 
     // 名称 + 描述
-    air::ui::Rect rcName = { r.left + 16, r.top + 64, r.right - 16, r.top + 86 };
+    air::ui::Rect rcName = { r.left + Px(16), r.top + Px(64),
+                             r.right - Px(16), r.top + Px(86) };
     g.Text(rcName, name, FontRole::Title, off ? p.textFaint : p.text,
            DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_NOPREFIX);
 
-    air::ui::Rect rcDesc = { r.left + 16, r.top + 88, r.right - 16, r.top + 108 };
+    air::ui::Rect rcDesc = { r.left + Px(16), r.top + Px(88),
+                             r.right - Px(16), r.top + Px(108) };
     g.Text(rcDesc, desc, FontRole::Meta, p.textFaint,
            DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS |
            DT_NOPREFIX);
 
     // 大数字 + 单位
-    air::ui::Rect rcNum = { r.left + 16, r.top + 114, r.right - 16, r.top + 148 };
+    air::ui::Rect rcNum = { r.left + Px(16), r.top + Px(114),
+                            r.right - Px(16), r.top + Px(148) };
     g.Text(rcNum, number, FontRole::Display, off ? p.textFaint : p.text,
            DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_NOPREFIX);
 
     int numW = g.MeasureWidth(number, FontRole::Display);
-    air::ui::Rect rcUnit = { r.left + 16 + numW + 8, r.top + 114, r.right - 16,
-                    r.top + 148 };
+    air::ui::Rect rcUnit = { r.left + Px(16) + numW + Px(8),
+                             r.top + Px(114), r.right - Px(16),
+                             r.top + Px(148) };
     g.Text(rcUnit, unit, FontRole::Meta, p.textFaint,
            DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS |
            DT_NOPREFIX);
 
     // 底部入口
-    air::ui::Rect rcLink = { r.left + 16, r.top + 154, r.right - 16, r.top + 176 };
+    air::ui::Rect rcLink = { r.left + Px(16), r.top + Px(154),
+                             r.right - Px(16), r.top + Px(176) };
     g.Text(rcLink, off ? L"敬请期待" : L"进入模块 →", FontRole::Button,
            off ? RGB(169, 174, 184) : (hover ? p.primary : p.primaryText),
            DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_NOPREFIX);
@@ -100,7 +107,7 @@ void OverviewPage::OnPaint(Canvas& g, const air::ui::Rect& content)
     const Metrics& m = Mx();
     m_content = content;
     // 离线态实时切换：横幅出现/消失时内容同步下移
-    m_bannerH = m_app.IsServiceOffline() ? kBannerH : 0;
+    m_bannerH = m_app.IsServiceOffline() ? Px(kBannerDesignH) : 0;
     if (m_bannerH > 0) {
         air::ui::Rect banner = { content.left, content.top,
                         content.right, content.top + m_bannerH };
@@ -110,14 +117,15 @@ void OverviewPage::OnPaint(Canvas& g, const air::ui::Rect& content)
     int x0 = content.left;
     int x1 = content.right;
     int W  = x1 - x0;
-    int cardW = (W - 24) / 3;
-    int cardH = 188;
+    int cardW = (W - Px(24)) / 3;
+    int cardH = Px(188);
     int y  = content.top + m_bannerH;
 
     // 卡片矩形（绝对坐标，同时供命中测试使用）
     m_rcModCard[0] = { x0, y, x0 + cardW, y + cardH };
-    m_rcModCard[1] = { x0 + cardW + 12, y, x0 + cardW * 2 + 12, y + cardH };
-    m_rcModCard[2] = { x0 + cardW * 2 + 24, y, x1, y + cardH };
+    m_rcModCard[1] = { x0 + cardW + Px(12), y,
+                       x0 + cardW * 2 + Px(12), y + cardH };
+    m_rcModCard[2] = { x0 + cardW * 2 + Px(24), y, x1, y + cardH };
 
     const ServiceStats& st = m_app.Stats();
 
@@ -144,51 +152,54 @@ void OverviewPage::OnPaint(Canvas& g, const air::ui::Rect& content)
                    L"—", L"未启用", L"规划中", true, false, false);
 
     // ---- 最近动态 ----
-    int y2 = y + cardH + 16;
+    int y2 = y + cardH + Px(16);
     air::ui::Rect rcAct = { x0, y2, x1, content.bottom };
     g.FillRound(rcAct, p.surface, m.radiusLg);
     g.Stroke(rcAct, p.split, m.radiusLg);
 
-    air::ui::Rect rcHead = { x0 + 16, y2 + 12, x1 - 16, y2 + 32 };
+    air::ui::Rect rcHead = { x0 + Px(16), y2 + Px(12),
+                             x1 - Px(16), y2 + Px(32) };
     g.Text(rcHead, L"最近动态 · 全部模块", FontRole::Section, p.text,
            DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_NOPREFIX);
 
     const std::vector<UiEntry>& entries = m_app.Entries();
-    int ry = y2 + 42;
+    int ry = y2 + Px(42);
     int rows = 0;
     for (size_t i = 0; i < entries.size() && rows < 7; ++i, ++rows) {
         const UiEntry& e = entries[i];
-        int rowBottom = ry + 34;
-        if (rowBottom > rcAct.bottom - 4) break;
+        int rowBottom = ry + Px(34);
+        if (rowBottom > rcAct.bottom - Px(4)) break;
 
         // 图标块 26px
-        air::ui::Rect ic = { x0 + 16, ry + 4, x0 + 42, ry + 30 };
+        air::ui::Rect ic = { x0 + Px(16), ry + Px(4),
+                             x0 + Px(42), ry + Px(30) };
         bool manual = (e.source == L"Manual");
         g.IconTile(ic, manual ? L"\xE70F" : L"\xE8C8",
                    FontRole::Icon, p.iconTile,
-                   manual ? RGB(123, 97, 255) : p.primary, 6);
+                   manual ? RGB(123, 97, 255) : p.primary, Px(6));
 
         // 内容
-        air::ui::Rect rcTxt = { x0 + 52, ry, x1 - 230, ry + 34 };
+        air::ui::Rect rcTxt = { x0 + Px(52), ry, x1 - Px(230), ry + Px(34) };
         g.TextRow(rcTxt, gfx::OneLine(e.content), FontRole::Body, p.text);
 
         // 模块标签
-        int px = g.Tag(x1 - 220, ry + 7, L"剪贴板", FontRole::Meta,
+        int px = g.Tag(x1 - Px(220), ry + Px(7), L"剪贴板", FontRole::Meta,
                        p.primarySoft, p.primaryText, m.tagH);
 
         // 时间
-        air::ui::Rect rcTime = { px + 12, ry, x1 - 16, ry + 34 };
+        air::ui::Rect rcTime = { px + Px(12), ry, x1 - Px(16), ry + Px(34) };
         g.Text(rcTime, fmt::RelTime(e.createdAt), FontRole::Meta,
                RGB(169, 174, 184),
                DT_SINGLELINE | DT_RIGHT | DT_VCENTER | DT_NOPREFIX);
 
         // 虚线分隔
-        g.HLineDashed(x0 + 16, x1 - 16, rowBottom, RGB(224, 228, 233));
+        g.HLineDashed(x0 + Px(16), x1 - Px(16), rowBottom, RGB(224, 228, 233));
         ry = rowBottom;
     }
 
     if (!rows) {
-        air::ui::Rect rcEmpty = { x0 + 16, ry + 8, x1 - 16, rcAct.bottom - 8 };
+        air::ui::Rect rcEmpty = { x0 + Px(16), ry + Px(8),
+                                  x1 - Px(16), rcAct.bottom - Px(8) };
         g.Text(rcEmpty, L"暂无记录 —— 复制任意文字将自动出现在这里",
                FontRole::Meta, p.textFaint,
                DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_NOPREFIX);
@@ -234,7 +245,8 @@ void OverviewPage::DrawOfflineBanner(Canvas& g, const air::ui::Rect& banner)
 {
     const Palette& p = Pal();
     g.Fill(banner, p.error);
-    air::ui::Rect rcTxt = { banner.left + 14, banner.top, banner.right - 14, banner.bottom };
+    air::ui::Rect rcTxt = { banner.left + Px(14), banner.top,
+                            banner.right - Px(14), banner.bottom };
     g.Text(rcTxt, L"服务不可用 · 剪贴板记录暂存本地 · 恢复后自动同步",
            FontRole::Body, p.textInverse,
            DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_NOPREFIX);

@@ -39,5 +39,5 @@ private:
     air::ui::Rect  m_content = {};
     air::ui::Rect  m_rcModCard[3] = {};
     int   m_hoverCard = -1;
-    int   m_bannerH = 0;      // 服务离线横幅高度（离线 ~28px，在线 0）
+    int   m_bannerH = 0;      // 服务离线横幅高度（96 DPI 设计 28，经 Px() 换算）
 };
