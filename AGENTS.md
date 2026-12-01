@@ -824,6 +824,39 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   `airui_textbox_lab` 退出 0、`check-core-clean` PASSED（57/0）、
   `check-public-headers-clean` PASSED（45 受检 / 0 豁免 / 228 文件 /
   0 平台引用）。
+- 批次 34（2026-12-02，跟进三十二）：档 1 四个小项。
+  ① `Steps::StepAt` 的相邻格由闭区间改 `ContainsOpen`（`[left,right)`）：
+  `Rect(0,0,400,80)` / `unit=8` 探针下 `x=135` 命中第 0 格、`x=136` 命中
+  第 1 格，`test_framework_extra` 147 条断言通过。
+  ② `ClipsPage` 的固定像素全部改 `Px()`（横幅 / 工具条 / 分栏 / 表单卡 /
+  分页条 / 行内偏移；`DrawDetailPanel` 的标签矩形改由 `DetailNoteBox()`
+  派生）。96 DPI 与改前重建只差 `x=358-364` 的相对时间数字，遮掉
+  `x=340-380` 后整帧 `diff=0`；144 DPI 下各块互不重叠。
+  ③ 分页容量改由 `UpdatePageSize()` 按列表高度算（预留 3 条分组头，
+  夹紧 1..40，统一容量保住 `(page-1)*pageSize`）；`RebuildListForDpi()`
+  原先调 `ApplyPage(keepPage)` 会被「页号未变」早退、等于空操作，现改为
+  `SliceRowsForPage()+FillList()`（Reset + N×AddItem + 恢复选中抽成
+  `FillList()`）。170 条记录实测：96 DPI 1120x780 → ListBox 566x552、
+  行高 64 → 7 条/25 页、末卡 y=603（列表底 644）；900x640 → 5 条/34 页；
+  表单展开 → 470 高 5 条；144 DPI 1.5× → 行距 96、6 条/29 页。
+  ④ 导航布局去重：core 新增平台无关 `NavLayoutStyle` / `NavLayoutGroup` /
+  `NavLayout` / `ComputeNavLayout()`，`CompactNavStyle()`（10/8/14/8/24/6）
+  与 `RoomyNavStyle()`（16/16、18+unit、unit、2·unit、2·unit）只差参数；
+  `ShellCore::LayoutNav` / `PaintNav` 与 `NavBar::RebuildRects` 共用它。
+  `Shell::HandleMessage` 在 `--core-shell` 下点击改走
+  `ShellCore::HitTestNav`，hover 脏标记跟 `ShellCore` 的 hover 变化走。
+  此前 core-shell 用紧凑几何答命中、用宽松几何画像素，点到的行和看到的
+  行差一行。**实测**：默认 96 DPI 侧栏与前一步构建 `diff=0`；core-shell
+  下指针 `(90,426)` 的 hover 底色 `410-440`（行矩形 `410..442`）即「机器配置」
+  行（紧凑布局 y>368 无行），点击同点切到机器配置页；`test_shell_hal` 增加 14 条断言
+  锁定两套预设与 ShellCore 的一致性。
+  **门禁**：x64 全量 `BUILD=0`、ctest 34/34、两个 Skia 语法目标退出 0、
+  `check-public-headers` 自包含 PASSED、x86 `airecord` +
+  `airui_textbox_lab` 退出 0、`check-core-clean` PASSED（57/0）、
+  `check-public-headers-clean` PASSED（45 受检 / 0 豁免 / 228 文件 /
+  0 平台引用）。**边界**：统一容量分页取代滚动条后 96 DPI 首页由 10 条
+  变 7 条（17 页 → 25 页）是有意的；紧凑预设保持固定像素，宽松预设的间距
+  随 `Metrics::unit` 缩放。
 - 平台层剥离（§ 5）**公开头阶段已全部完成**：批次 1~6 落地——`types.h` 的
   static_assert + 平台中立别名（含 `vkey::*` / `mb::*` / `dt::*`）、4 个头
   清零签名（Responsive/ThemeJson/DrawCall/Accessibility/Fonts）、15 个 Win32
