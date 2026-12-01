@@ -88,8 +88,11 @@ void ClipsPage::CreateControls()
     // 多选（第 3 项）：Ctrl/Shift+点击语义由 ListBox 处理（wParam 修饰位）；
     // 页面维护 m_selEntry 作为「主选项」驱动详情面板，右键菜单给批量操作。
     m_list->SetMultiSelect(true);
-    // 3c 分页探针子窗口（0x0，仅承载稳定屏幕位置供跨进程驱动点击分页条）
-    m_pagerProbe = CreateWindowExW(0, L"Static", L"", WS_CHILD | WS_VISIBLE,
+    // 3c 分页探针子窗口（仅承载稳定屏幕矩形供跨进程驱动点击分页条）。
+    // 刻意**不**带 WS_VISIBLE：Static 会用父窗口背景刷子铺满自己的矩形，
+    // 一旦可见就会盖住分页条，切到别的页面后还会把这块灰底留在新页面上。
+    // 探针矩形用 GetWindowRect / GetDlgItem 就能取到，不需要真的显示。
+    m_pagerProbe = CreateWindowExW(0, L"Static", L"", WS_CHILD,
                                    0, 0, 0, 0, arecord::detail::Hwnd(ParentWnd()),
                                    (HMENU)(INT_PTR)IDC_PAGER_PROBE,
                                    GetModuleHandleW(nullptr), nullptr);
@@ -337,14 +340,16 @@ void ClipsPage::Relayout()
     m_list->Move(rcList.left, rcList.top,
                  rcList.right - rcList.left, rcList.bottom - rcList.top);
 
-    // 分页条探针：0x0 Static 放在分页条中心（跨进程驱动 Click 用）
+    // 分页条探针：0x0 Static 放在分页条中心（跨进程驱动取矩形用）。
+    // 保持隐藏（见 CreateControls）：SetWindowPos 对隐藏子窗口同样有效，
+    // 加 SWP_SHOWWINDOW 会让它重新出现并盖住分页条。
     if (m_pagerProbe) {
         SetWindowPos(arecord::detail::Hwnd(m_pagerProbe), nullptr,
                      m_rcPager.left,
                      m_rcPager.top,
                      m_rcPager.right - m_rcPager.left,
                      m_rcPager.bottom - m_rcPager.top,
-                     SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                     SWP_NOZORDER | SWP_NOACTIVATE);
     }
 
     // ---- 表单卡内部控件 ----
