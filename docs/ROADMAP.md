@@ -849,3 +849,14 @@
   - **实测（像素级）**：滚动到底后，左列「快捷键」卡底部 679、右列「功能模块」卡底部 723（内容区底 724），状态栏区域（y≥737）保持原样；滚轮回顶后与初始帧逐 4 px 采样仅差 15 个像素（来自 2 秒一次的系统信息定时刷新），说明滚动无残留、布局可复现。
   - **门禁**：x64 全量 Release `BUILD=0`、`ctest` **34/34**（含 `test_app_smoke`）；x86 `airecord` + `airui_textbox_lab` 退出 0；`airui_skia_mock_syntax` / `airui_skia_winport_syntax` 退出 0；`check-core-clean` PASSED（57 文件 / 0 引用）；`check-public-headers-clean` PASSED（45 受检 / 0 豁免 / 228 文件 / 0 平台引用）——`Page.h` 是受检入口之一，新增注释不含平台词。
   - **边界**：滚轮步长固定 60px/格，没有惯性、没有拖动滚动条、没有键盘 PageUp/PageDown；`m_scroll` 在切走页面后保留（不回到顶部）。其它页面要滚动时复用同一个 `IPage::OnMouseWheel` 钩子。
+
+- **2026-12-01（跟进二十七）：高 DPI 几何换算 + 滚动交互补全（机器配置页）**
+  - **现象**：DPI 变化时字体与 `Metrics` 已经放大（`Metrics::ForDpi`），但 `ConfigPage` 的卡片高、行距、图标块、栏间距与暗色开关仍写死 96 DPI 像素，正文互相压住；跟进二十六的滚动只有滚轮，没有滚动条拖动、没有键盘翻页，且 `m_scroll` 切走页面后保留。
+  - **DPI 词汇（core）**：新增 `Px(int design)` / `UiDpi()` / `SetMetrics(const Metrics&, int dpi)`（`airui/Theme.h`）。`g_dpi` 默认 96，`Px()` 是「96 DPI 设计值 → 当前 DPI 像素」，96 DPI 下恒等（四舍五入、最小 1）；`Shell::ApplyDpiChange` 的两处 `SetMetrics` 与 `core::ApplyDpi` 都改传 dpi。页面里与字体同排的固定像素必须经 `Px()`，否则 DPI 一变就被裁切。
+  - **框架钩子**：`IPage` 新增 `virtual bool OnKey(int vkey)`（默认 `false`），`Shell` 的 `WM_KEYDOWN` 在 `!m_modalActive` 时转给当前页，页面吃下即失效内容区并 `return 0`；`WM_MOUSEWHEEL` 的命中门从 `pt.x < m_content.right` 放宽到 `pt.x < m_content.right + 16`，指针停在页面右侧外边距的滚动条上也能滚。
+  - **页面改造**：`CardHeight` / `DrawInfoCard` / `DrawDarkToggle` / `DrawScrollBar` 与 `OnPaint` 的顶部偏移、栏间距全部走 `Px()`；新增 `MaxScroll` / `SetScroll` / `ScrollThumbTo` / `HitScrollBar` / `OnKey` 与滑块拖动状态（按下滑块记录抓取偏移，复用 `Page::SetCapture`，拖出窗口仍收 `WM_MOUSEMOVE`；点轨道空白把滑块中心对到点击位置）。滚轮步长 `Px(26)*3`——一格 120 走三行卡片行，落点仍对齐行距；`SetScroll` 失效内容区**并加右侧外边距**（`content.right + Px(12)`），否则滑块停在原位不重绘；离开页面把 `m_scroll` 归零并释放拖动捕获。翻页留一行重叠（`m_viewH - Px(26)`），本机行程 86 小于一页，所以 PageUp / PageDown 夹紧后直接到两端。
+  - **实测（96 DPI 不回归）**：`x=230/300/700/1000` 的白色连续段与改动前完全相同；全分辨率逐像素比对仅 500 px 不同，全部落在 2 秒刷新的 CPU / 内存 / 磁盘进度条与百分比行（y 214-224、414-424、510-520、588-598），没有布局位移。
+  - **实测（144 DPI）**：`WM_USER+9000` 切 DPI（只换字体 / 度量，不换窗口尺寸），日志 `[cfg] dpi=144 content=336,80-1040,710 viewH=630 contentH=1128 gap=21 card5=279 cards=9`；行距 39（96 DPI 26）、卡片高 276~279（96 DPI 186）、栏间距 21（96 DPI 14），正文不再重叠；初始帧最高一列止于 709（内容区底 710），没有越界绘制。
+  - **实测（交互）**：以 x=230 的卡片白段与 x=1054 的滑块位置判定——top 0、一格滚轮 78、两格 86（= 滚动行程）、回滚 8、Home 0、End 86、PageUp 0、PageDown 86、拖滑块到底 86、点轨道顶部 0、拖回顶部 0、指针停在右侧外边距滚轮 78、离开再进入 0；滑块区间 `59..644` ↔ `136..721`。
+  - **门禁**：x64 全量 Release `BUILD=0`、`ctest` **34/34**、`airui_skia_mock_syntax` / `airui_skia_winport_syntax` 退出 0、x86 `airecord` + `airui_textbox_lab` 退出 0、`check-core-clean` PASSED（57 文件 / 0 引用）、`check-public-headers-clean` PASSED（45 受检 / 0 豁免 / 228 文件 / 0 平台引用）。
+  - **边界与决策**：不做惯性滚动（滚轮步长固定、落点对齐行距，手感可预期）；`OnKey` 只在无模态框时路由，焦点在子控件（编辑框 / 列表）时键盘消息不经过页面；`OverviewPage` / `ToolPage` 仍硬编码 188 px 卡片与偏移，后续用同一个 `Px()` 就能迁。

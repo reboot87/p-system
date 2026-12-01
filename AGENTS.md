@@ -696,6 +696,39 @@ shim 保留，因为 `test_paint_frame` 仍直接验证 `gfx::*` 在帧激活时
   `BUILD=0`、`ctest` 34/34、x86 `airecord` + `airui_textbox_lab`、两个
   Skia 语法目标退出 0；core-clean 57/0、公共头 45/228 PASSED（`Page.h`
   是受检入口）。
+- 批次 29（2026-12-01，跟进二十七）：机器配置页高 DPI 几何与滚动交互。
+  core 新增平台中立 `Px(int design)` / `UiDpi()` /
+  `SetMetrics(const Metrics&, int dpi)`（`Theme.h`）：`g_dpi` 默认 96，
+  96 DPI 下 `Px()` 恒等，`Shell::ApplyDpiChange` 与 `core::ApplyDpi` 都改
+  带 dpi 调用的重载。页面里的 96 DPI 设计值必须经 `Px()` 换算——字体随
+  DPI 放大后，固定像素的行距 / 头高 / 图标块会把正文挤到相互裁切。
+  `IPage::OnKey(int vkey)`（默认 `false`）由 `Shell` 的 `WM_KEYDOWN`
+  路由（仅 `!m_modalActive` 时），页面吃下即失效内容区并 `return 0`；
+  `WM_MOUSEWHEEL` 的命中门放宽到 `pt.x < m_content.right + 16`，让指针
+  停在页面右侧外边距的滚动条上也能滚。`ConfigPage` 的
+  `CardHeight` / `DrawInfoCard` / `DrawDarkToggle` / `DrawScrollBar` /
+  顶部偏移 / 栏间距全部走 `Px()`；新增 `MaxScroll` / `SetScroll` /
+  `ScrollThumbTo` / `HitScrollBar` / `OnKey` 与滑块拖动状态（复用
+  `Page::SetCapture`，没有新增捕获框架）；滚轮步长 `Px(26)*3`（一格 120
+  走三行，落点仍对齐行距）；`SetScroll` 失效内容区**再加右侧外边距**，
+  否则滑块停在原位；离开页面把 `m_scroll` 归零并释放拖动捕获。
+  **实测**：96 DPI 与改动前逐像素一致（x=230/300/700/1000 白色连续段
+  完全相同；全分辨率差异 500 px 全在 2 秒刷新的 CPU/内存/磁盘进度条与
+  百分比行）。144 DPI（`WM_USER+9000`，只换 DPI 不换窗口尺寸）日志
+  `[cfg] dpi=144 content=336,80-1040,710 viewH=630 contentH=1128 gap=21
+  card5=279 cards=9`：行距 39（96 DPI 26）、卡片高 276~279（96 DPI
+  186）、栏间距 21（96 DPI 14），正文不再重叠。交互实测（x=230 白色段 /
+  x=1054 滑块）：top 0、一格滚轮 78、两格 86（= MaxScroll）、回滚 8、
+  Home 0、End 86、PageUp 0、PageDown 86（行程 86 小于一页 640，夹紧后
+  直接到两端）、拖滑块到底 86、点轨道顶部 0、拖回顶部 0、指针停在右侧
+  外边距滚轮 78、离开再进入 0；滑块 `59..644` ↔ `136..721`。
+  **门禁**：x64 全量 `BUILD=0`、`ctest` 34/34、两个 Skia 语法目标退出 0、
+  x86 `airecord` + `airui_textbox_lab` 退出 0、`check-core-clean` PASSED
+  （57/0）、`check-public-headers-clean` PASSED（45 受检 / 0 豁免 /
+  228 文件 / 0 平台引用）。
+  **边界**：没有惯性滚动；`OnKey` 只在无模态框时路由，焦点在子控件
+  （编辑框 / 列表）时键盘消息不经过页面；`OverviewPage` / `ToolPage` 仍
+  硬编码 188 px 卡片与偏移，尚未做 `Px()` 换算。
 - 平台层剥离（§ 5）**公开头阶段已全部完成**：批次 1~6 落地——`types.h` 的
   static_assert + 平台中立别名（含 `vkey::*` / `mb::*` / `dt::*`）、4 个头
   清零签名（Responsive/ThemeJson/DrawCall/Accessibility/Fonts）、15 个 Win32
