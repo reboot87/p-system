@@ -75,6 +75,12 @@ private:
     // 3c 分页：将 m_rows 切到当前页（用当前 Mx() 的行高）；以此
     // 更新 m_page/m_pageCount
     void SliceRowsForPage();
+    // 3c：按当前 Mx() 行高把 m_rows 填进 ListBox，并恢复选中/备注编辑态。
+    // 纯内存、无 IPC；Render 之外的调用方只改 m_rows/m_page 后调它。
+    void FillList();
+    // 3c：按列表可视高度重算每页条数（留 3 条分组头的预算）。容量变化
+    // 时重切当前页并重填；返回 true 表示确实重填过。
+    bool UpdatePageSize(int listH);
     // 3c 分页：ApplyEntries() 重建行模型后走 SliceRowsForPage；
     // code = PaginationSlot.page（-2 上一页 / -1 下一页 / >0 页号）
     void ApplyPage(int code);
@@ -146,7 +152,8 @@ private:
     std::vector<Row> m_rowsAll;   // 全量行模型（分页前），ApplyEntries 重建
 
     // 3c 分页：m_rows 指向当前页的切片（m_rowsAll 见 ApplyEntries），
-    // m_page 是 1-based。m_pageSize = 每页条数（第 3 项，固定值首轮）。
+    // m_page 是 1-based。m_pageSize = 每页条数，由 UpdatePageSize() 按
+    // 列表可视高度算（见 Relayout）；上面的 10 只是布局前的初始猜测。
     int   m_page = 1;
     int   m_pageSize = 10;
     int   m_pageCount = 1;       // 含当前页的总页数（SliceRowsForPage 更新）

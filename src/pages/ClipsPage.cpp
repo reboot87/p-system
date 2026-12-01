@@ -13,6 +13,9 @@ namespace {
 // 用 Px() 换算后再用，见 OnLayout / OnPaint。
 constexpr int kBannerH = 28;
 
+// 自适应分页的上限：窗口再高，一页也不堆成几百行（页码太少反而难定位）。
+constexpr int kMaxPageSize = 40;
+
 // 列表行内三个操作钮的几何，以「行的左上角」为原点。
 //
 // 绘制时整体平移到行矩形，命中时直接用行内坐标比较 —— 两边必须是同一
@@ -341,6 +344,10 @@ void ClipsPage::Relayout()
     m_list->Move(rcList.left, rcList.top,
                  rcList.right - rcList.left, rcList.bottom - rcList.top);
 
+    // 3c：每页条数按列表可视高度重算（窗口缩放 / DPI 变化 / 表单卡开合都会
+    // 改变这条高度）。容量没变时是纯比较，不重填列表。
+    UpdatePageSize(rcList.bottom - rcList.top);
+
     // 分页条探针：0x0 Static 放在分页条中心（跨进程驱动取矩形用）。
     // 保持隐藏（见 CreateControls）：SetWindowPos 对隐藏子窗口同样有效，
     // 加 SWP_SHOWWINDOW 会让它重新出现并盖住分页条。
@@ -487,21 +494,16 @@ void ClipsPage::RefreshList(const std::wstring& filter)
     ApplyEntries();
 }
 
-// DPI 变化后强制重建列表（不重取数据）。行高 groupH/itemH 在 AddItem
-// 时按当时 Mx() 取定（像素值），DPI 变了若复用旧行，高 DPI 下行高偏小、
-// 命中/选中错位。做法：把数据指纹置成不可能命中的值，让 ApplyEntries
-// 跳过「条目未变」早退、重跑 Reset + 逐行 AddItem（行高此刻从新 DPI 的
-// Mx() 取）。纯内存、无 IPC：离线也能跑（离线时绝不能 RefreshList，那
-// 会 FetchEntries 拿到空集、把现成列表清掉）。
+// DPI 变化后按新度量重切当前页并重填（不重取数据）。行高 groupH/itemH 在
+// AddItem 时按当时 Mx() 取定（像素值），DPI 变了若复用旧行，高 DPI 下行高
+// 偏小、命中/选中错位。纯内存、无 IPC：离线也能跑（离线时绝不能 RefreshList，
+// 那会 FetchEntries 拿到空集、把现成列表清掉）。
+// 不能走 ApplyPage(keepPage)：它以「页号未变」早退，行高永远不会刷新。
 void ClipsPage::RebuildListForDpi()
 {
     if (!m_list) return;
-    // 行高是 AddItem 时按当时的 Mx() 定死的像素值；DPI 变了必须按新度量
-    // 重切重填当前页。ApplyPage 不改数据指纹、只重置 page 重切+重填，
-    // 并且纯内存、无 IPC —— 离线也安全（离线时绝不能 RefreshList）。
-    const int keepPage = m_page;
-    m_page = keepPage;
-    ApplyPage(keepPage);
+    SliceRowsForPage();
+    FillList();
 }
 
 // 3c 分页：把全量行模型 m_rowsAll 按每页 m_pageSize 条「条目行」切成
@@ -535,8 +537,66 @@ void ClipsPage::SliceRowsForPage()
     }
 }
 
+// 3c：每页条数跟随列表可视高度（用分页代替滚动条）。先扣掉 3 条分组头的
+// 预算——一页最多跨 3 个分组（今天 / 昨天 / 更早），分组头不占条目预算，
+// 不从高度里预留就会有分组头的页多出一行、末行被列表底边裁掉。
+// 返回 true 表示容量确实变了（已重切本页并重填）。
+bool ClipsPage::UpdatePageSize(int listH)
+{
+    if (!m_list || listH <= 0) return false;
+    const int groupH = Mx().groupH;
+    const int itemH  = Mx().itemH > 0 ? Mx().itemH : 1;
+    int fit = (listH - 3 * groupH) / itemH;
+    if (fit < 1) fit = 1;
+    if (fit > kMaxPageSize) fit = kMaxPageSize;
+    if (fit == m_pageSize) return false;
+    m_pageSize = fit;
+    SliceRowsForPage();          // 按新容量重算页数并夹紧 m_page
+    FillList();
+    return true;
+}
+
+// 3c：按当前行高把当前页灌进 ListBox。选中优先保持 m_selEntry（跨页重置
+// 后按条目序号重新定位），找不到就选本页第一条；顺带同步备注编辑目标。
+// 整段夹在 ScopedBatch 里：Reset + N×AddItem 期间不做任何呈现，结束时只
+// 提交一帧（原生控件逐步刷新会闪过「整块擦成底色 → 逐行画回来」）。
+void ClipsPage::FillList()
+{
+    if (!m_list) return;
+    ListBox::ScopedBatch batch(m_list);
+    m_list->Reset();
+    int selRow = -1, firstEntryRow = -1;
+    for (size_t r = 0; r < m_rows.size(); ++r) {
+        int idx = m_list->AddItem(m_rows[r].header ? Mx().groupH : Mx().itemH, r);
+        if (!m_rows[r].header) {
+            if (firstEntryRow < 0) firstEntryRow = idx;
+            if ((int)m_rows[r].entry == m_selEntry) selRow = idx;
+        }
+    }
+
+    // 选中态：优先保持原选中，否则选第一条
+    int curSel = m_list->Selection();
+    if (selRow >= 0 && curSel != selRow) {
+        m_list->SetSelection(selRow);
+    } else if (selRow < 0 && firstEntryRow >= 0) {
+        m_list->SetSelection(firstEntryRow);
+        selRow = firstEntryRow;
+    }
+    if (selRow >= 0 && selRow < (int)m_rows.size() && !m_rows[selRow].header)
+        m_selEntry = (int)m_rows[selRow].entry;
+    else if (firstEntryRow < 0)
+        m_selEntry = -1;
+
+    // 选中迁移（条目被删 / 被筛掉 / 被挤到别页）时同步备注编辑态
+    SwitchNoteEditTarget(m_selEntry);
+
+    m_list->Invalidate();
+    if (m_visible && m_shell->CurrentPageId() == 1)
+        InvalidateRegion(m_rcDetail);
+}
+
 // 3c：翻页。code = PaginationSlot.page（-2 上一页 / -1 下一页 / >0 页号）。
-// 不改数据指纹，只让 ApplyEntries 按新 m_page 重切/重建当前页。
+// 不改数据指纹，只让当前页切片换成目标页。
 void ClipsPage::ApplyPage(int code)
 {
     int want = m_page;
@@ -548,10 +608,7 @@ void ClipsPage::ApplyPage(int code)
     if (want == m_page) return;
     m_page = want;
     SliceRowsForPage();
-    m_list->Reset();
-    for (size_t r = 0; r < m_rows.size(); ++r)
-        m_list->AddItem(m_rows[r].header ? Mx().groupH : Mx().itemH, r);
-    m_list->Invalidate();
+    FillList();
 }
 
 // 仅从应用层共享快照（m_app.Entries()）重建分组行模型与列表，不做任何
@@ -631,41 +688,7 @@ void ClipsPage::ApplyEntries()
     SliceRowsForPage();   // 3c：全量行模型 → 当前页切片（m_rows）+ 页计数
 
     // ---- 填充列表（行高：分组头 / 条目卡） ----
-    // 整个重建夹在 RAII 批处理里：Reset() + N × AddItem() + SetSelection()
-    // 中间就算 return / 抛异常，析构也会配对 EndUpdate，列表不会永远冻结。
-    // 期间不做任何呈现，结束时只提交一帧（原生 LB_RESETCONTENT /
-    // LB_ADDSTRING 各带一次同步刷新，不夹住会闪过「整块擦成底色 →
-    // 逐行画回来」的中间态，Skia 一帧 30~50ms 时看得清清楚楚）。
-    ListBox::ScopedBatch batch(m_list);
-    m_list->Reset();
-    int selRow = -1, firstEntryRow = -1;
-    for (size_t r = 0; r < m_rows.size(); ++r) {
-        int idx = m_list->AddItem(m_rows[r].header ? Mx().groupH : Mx().itemH, r);
-        if (!m_rows[r].header) {
-            if (firstEntryRow < 0) firstEntryRow = idx;
-            if ((int)m_rows[r].entry == m_selEntry) selRow = idx;
-        }
-    }
-
-    // 选中态：优先保持原选中，否则选第一条
-    int curSel = m_list->Selection();
-    if (selRow >= 0 && curSel != selRow) {
-        m_list->SetSelection(selRow);
-    } else if (selRow < 0 && firstEntryRow >= 0) {
-        m_list->SetSelection(firstEntryRow);
-        selRow = firstEntryRow;
-    }
-    if (selRow >= 0 && selRow < (int)m_rows.size() && !m_rows[selRow].header)
-        m_selEntry = (int)m_rows[selRow].entry;
-    else if (firstEntryRow < 0)
-        m_selEntry = -1;
-
-    // 选中迁移（条目被删/被筛掉）时同步备注编辑态
-    SwitchNoteEditTarget(m_selEntry);
-
-    m_list->Invalidate();
-    if (m_visible && m_shell->CurrentPageId() == 1)
-        InvalidateRegion(m_rcDetail);
+    FillList();
 }
 
 // ============================================================
