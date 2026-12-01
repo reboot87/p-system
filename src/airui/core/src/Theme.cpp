@@ -140,13 +140,35 @@ Palette DarkPalette()
 namespace {
 Palette g_palette = LightPalette();
 Metrics g_metrics = Metrics();
+int     g_dpi     = 96;   // 与 g_metrics 同步：Px() 用它换算 96 DPI 设计值
 }
 
 const Palette& Pal() { return g_palette; }
 const Metrics& Mx() { return g_metrics; }
 
 void SetPalette(const Palette& p) { g_palette = p; }
-void SetMetrics(const Metrics& m) { g_metrics = m; }
+
+void SetMetrics(const Metrics& m)
+{
+    g_metrics = m;
+    g_dpi     = 96;   // 无 DPI 信息：度量按基准值处理，Px() 等价于恒等
+}
+
+void SetMetrics(const Metrics& m, int dpi)
+{
+    g_metrics = m;
+    g_dpi     = dpi > 0 ? dpi : 96;
+}
+
+int UiDpi() { return g_dpi; }
+
+int Px(int design)
+{
+    const int r = (int)(design * g_dpi / 96.0 + (design < 0 ? -0.5 : 0.5));
+    if (design > 0 && r < 1) return 1;
+    if (design < 0 && r > -1) return -1;
+    return r;
+}
 
 // ------------------------------------------------------------
 // DPI 缩放：按比例放大所有度量（字体尺寸由 Fonts 单独缩放）

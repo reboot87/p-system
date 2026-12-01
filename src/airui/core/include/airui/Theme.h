@@ -137,7 +137,15 @@ const Palette& Pal();
 const Metrics& Mx();
 
 void SetPalette(const Palette& p);
+// 度量以 96 DPI 为基准；带 dpi 的重载同时记下当前 DPI，供 Px() 换算。
 void SetMetrics(const Metrics& m);
+void SetMetrics(const Metrics& m, int dpi);
+// 当前 UI 的 DPI（默认 96）。
+int UiDpi();
+// 96 DPI 设计值 → 当前 DPI 的像素值（四舍五入，最小 1）。
+// 页面里硬编码的行距 / 间距 / 图标块必须经它换算，否则字体随 DPI
+// 放大后仍塞在 96 DPI 的固定矩形里（被裁切或与相邻列相撞）。
+int Px(int design);
 
 // 预置配色
 Palette LightPalette();   // 默认：企业蓝 #1677FF

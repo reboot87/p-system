@@ -58,6 +58,10 @@ public:
     // Return true to request a content repaint. Pages with a scrolling
     // body implement this; the default ignores the wheel.
     virtual bool OnMouseWheel(int delta, Point pt) { (void)delta; (void)pt; return false; }
+    // Key that reached the shell window (no focused native child took it).
+    // Pages that scroll the body can map PageUp/PageDown/Home/End here.
+    // Return true to request a content repaint.
+    virtual bool OnKey(int vkey) { (void)vkey; return false; }
     virtual bool OnCommand(int ctrlId, int code) { (void)ctrlId; (void)code; return false; }
     virtual bool OnTimer(uintptr_t id) { (void)id; return false; }
     virtual void OnSetFocus() {}

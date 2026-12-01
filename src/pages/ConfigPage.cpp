@@ -13,6 +13,12 @@ void ConfigPage::OnShow(bool shown)
         KillTimer(TIMER_SYSINFO);
         m_darkHot.Leave();   // 离开页面时清掉开关的悬停/按下态
         m_rcDarkToggle = {};
+        // 回顶：下次进来仍从上往下读，而不是停在上次的滚动位。
+        m_scroll = 0;
+        if (m_dragScroll) {
+            m_dragScroll = false;
+            SetCapture(false);
+        }
         return;
     }
     m_sys = sysinfo::Collect();
@@ -53,6 +59,22 @@ static air::ui::Point AbsPoint(const air::ui::Rect& content, air::ui::Point rel)
 bool ConfigPage::OnMouseDown(air::ui::Point pt)
 {
     const air::ui::Point abs = AbsPoint(m_content, pt);
+
+    // 滚动条：按滑块开始拖动；按轨道空白处直接把滑块中心对到点击位置。
+    if (HitScrollBar(abs)) {
+        const bool onThumb = abs.y >= m_rcScrollThumb.top &&
+                             abs.y <  m_rcScrollThumb.bottom;
+        if (onThumb) {
+            m_dragScroll = true;
+            m_dragGrab   = abs.y - m_rcScrollThumb.top;
+            SetCapture(true);   // 拖出窗口也继续收 WM_MOUSEMOVE
+        } else {
+            ScrollThumbTo(abs.y - (m_rcScrollThumb.bottom -
+                                   m_rcScrollThumb.top) / 2);
+        }
+        return true;
+    }
+
     if (HitDarkToggle(abs)) {
         SetCapture(true);   // 拖出再松手 = 取消
         m_darkHot.Down(kHotDarkToggle);
@@ -64,6 +86,12 @@ bool ConfigPage::OnMouseDown(air::ui::Point pt)
 
 bool ConfigPage::OnMouseUp(air::ui::Point pt)
 {
+    if (m_dragScroll) {
+        // 拖动过程中 SetScroll 已逐帧只重绘内容区，抬起不必再整页重绘。
+        m_dragScroll = false;
+        SetCapture(false);
+        return false;
+    }
     if (!m_darkHot.Pressing()) return false;
     const air::ui::Point abs = AbsPoint(m_content, pt);
     const bool clicked = HitDarkToggle(abs) && m_darkHot.Release(kHotDarkToggle);
@@ -77,6 +105,10 @@ bool ConfigPage::OnMouseUp(air::ui::Point pt)
 bool ConfigPage::OnMouseMove(air::ui::Point pt)
 {
     const air::ui::Point abs = AbsPoint(m_content, pt);
+    if (m_dragScroll) {
+        ScrollThumbTo(abs.y - m_dragGrab);
+        return false;   // SetScroll 已经只失效内容区
+    }
     const bool dirty = m_darkHot.Move(HitDarkToggle(abs) ? kHotDarkToggle : 0);
     if (dirty) InvalidateRegion(m_rcDarkToggle);
     return dirty;
@@ -100,54 +132,72 @@ void ConfigPage::DrawInfoCard(Canvas& g, air::ui::Rect rc, const CardData& c)
     const Palette& p = Pal();
     const Metrics& m = Mx();
 
+    // 以下均为 96 DPI 设计值，经 Px() 换算到当前 DPI；96 DPI 下与旧像素一致。
+    const int padX     = Px(14);
+    const int headTop  = Px(10);
+    const int tile     = Px(26);
+    const int headH    = Px(44);
+    const int rowH     = Px(22);
+    const int rowPitch = Px(26);
+    const int keyX     = Px(16);
+    const int keyW     = Px(112);
+    const int valX     = Px(118);
+    const int edge     = Px(16);
+    const int barRes   = Px(158);   // 进度条 + 百分比占用的右侧宽度
+    const int barW     = Px(160);
+    const int pctRes   = Px(46);
+
     g.FillRound(rc, p.surface, m.radiusLg);
     g.Stroke(rc, p.split, m.radiusLg);
 
     // 头部：图标块 + 标题 + 右上角状态
-    air::ui::Rect ic = { rc.left + 14, rc.top + 10, rc.left + 40, rc.top + 36 };
-    g.IconTile(ic, c.glyph, FontRole::Icon, p.primarySoft, p.primary, 6);
+    air::ui::Rect ic = { rc.left + padX, rc.top + headTop,
+                         rc.left + padX + tile, rc.top + headTop + tile };
+    g.IconTile(ic, c.glyph, FontRole::Icon, p.primarySoft, p.primary, Px(6));
 
-    air::ui::Rect rcT = { ic.right + 8, rc.top + 10, rc.right - 90, rc.top + 36 };
+    air::ui::Rect rcT = { ic.right + Px(8), rc.top + headTop,
+                          rc.right - Px(90), ic.bottom };
     g.Text(rcT, c.title, FontRole::Title, p.text,
            DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_NOPREFIX);
 
     if (!c.badge.empty()) {
-        g.PillRight(rc.right - 14, rc.top + 13, c.badge, FontRole::Meta,
+        g.PillRight(rc.right - padX, rc.top + Px(13), c.badge, FontRole::Meta,
                     c.badgeOk ? p.okSoft : p.primarySoft,
                     c.badgeOk ? p.okText : p.primaryText);
     }
 
     // 行
-    int y = rc.top + 44;
+    int y = rc.top + headH;
     for (auto& row : c.rows) {
         auto f = ipc::SplitTabs(row);
         const std::wstring k = f.size() > 0 ? f[0] : L"";
         const std::wstring v = f.size() > 1 ? f[1] : L"";
         int bar = f.size() > 2 ? _wtoi(f[2].c_str()) : -1;
 
-        air::ui::Rect rcK = { rc.left + 16, y, rc.left + 112, y + 22 };
+        air::ui::Rect rcK = { rc.left + keyX, y, rc.left + keyW, y + rowH };
         g.Text(rcK, k, FontRole::Meta, p.textFaint,
                DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_NOPREFIX);
 
         bool hasBar = (bar >= 0 && bar <= 100);
-        int vRight = hasBar ? rc.right - 16 - 158 : rc.right - 16;
-        air::ui::Rect rcV = { rc.left + 118, y, vRight, y + 22 };
+        int vRight = hasBar ? rc.right - edge - barRes : rc.right - edge;
+        air::ui::Rect rcV = { rc.left + valX, y, vRight, y + rowH };
         g.Text(rcV, v, FontRole::Body, p.text,
                DT_SINGLELINE | DT_LEFT | DT_VCENTER |
                DT_END_ELLIPSIS | DT_NOPREFIX);
 
         if (hasBar) {
-            air::ui::Rect rcBar = { rc.right - 16 - 160, y + 7, rc.right - 16 - 46,
-                           y + 14 };
+            air::ui::Rect rcBar = { rc.right - edge - barW, y + Px(7),
+                                    rc.right - edge - pctRes, y + Px(14) };
             g.ProgressBar(rcBar, bar, RGB(239, 241, 244),
                           p.primary, RGB(250, 173, 20), RGB(229, 72, 77));
 
             const std::wstring pct = fmt::Format(L"%d%%", bar);
-            air::ui::Rect rcPct = { rc.right - 16 - 42, y, rc.right - 16, y + 22 };
+            air::ui::Rect rcPct = { rc.right - edge - Px(42), y,
+                                    rc.right - edge, y + rowH };
             g.Text(rcPct, pct, FontRole::Meta, p.textFaint,
                    DT_SINGLELINE | DT_RIGHT | DT_VCENTER | DT_NOPREFIX);
         }
-        y += 26;
+        y += rowPitch;
     }
 }
 
@@ -161,7 +211,8 @@ void ConfigPage::OnPaint(Canvas& g, const air::ui::Rect& content)
     int x0 = content.left;
     int x1 = content.right;
     int W  = x1 - x0;
-    int colW = (W - 14) / 2;
+    const int kGap = Px(14);
+    int colW = (W - kGap) / 2;
 
     std::wstring dbPath = L"%APPDATA%\\AireRecord\\airecord.db";
 
@@ -283,7 +334,6 @@ void ConfigPage::OnPaint(Canvas& g, const air::ui::Rect& content)
 
     // 双栏瀑布流：每张卡放进当前较矮的一列。交替分栏在卡片行数不均时
     // 会把一列堆到视口之外（旧的固定交替把「网络」「功能模块」挤掉了）。
-    const int kGap = 14;
 
     struct PlacedCard { air::ui::Rect rc; const CardData* card; };
     std::vector<PlacedCard> placed;
@@ -308,7 +358,7 @@ void ConfigPage::OnPaint(Canvas& g, const air::ui::Rect& content)
     m_viewH    = content.bottom - content.top;
     ClampScroll();
 
-    const int top = content.top + 2 - m_scroll;
+    const int top = content.top + Px(2) - m_scroll;
 
     m_rcThemeCard = {};
     g.PushClip(content);
@@ -340,11 +390,13 @@ void ConfigPage::DrawDarkToggle(Canvas& g, const air::ui::Rect& content)
     const Palette& p = Pal();
     const bool dark = m_app.IsDark();
 
-    // 开关轨道 40x22，圆心在第一行垂直中线
-    const int trackW = 40, trackH = 22;
-    const int cx = m_rcThemeCard.right - 16 - trackW;
-    const int cy = m_rcThemeCard.top + 44 + (26 - trackH) / 2;   // 第一行区
-    m_rcDarkToggle = { cx - 4, cy - 3, cx + trackW + 4, cy + trackH + 3 };
+    // 开关轨道 40x22（96 DPI 设计值），圆心在第一行垂直中线
+    const int trackW = Px(40), trackH = Px(22);
+    const int cx = m_rcThemeCard.right - Px(16) - trackW;
+    const int cy = m_rcThemeCard.top + Px(44) + (Px(26) - trackH) / 2;   // 第一行区
+    const int hotX = Px(4), hotY = Px(3);   // 热区外扩
+    m_rcDarkToggle = { cx - hotX, cy - hotY,
+                       cx + trackW + hotX, cy + trackH + hotY };
 
     const bool hov   = m_darkHot.Hovered(kHotDarkToggle);
     const bool press = m_darkHot.Pressed(kHotDarkToggle);
@@ -355,9 +407,10 @@ void ConfigPage::DrawDarkToggle(Canvas& g, const air::ui::Rect& content)
         g.Stroke(track, press ? p.primaryDown : p.primary, trackH / 2);
 
     // 滑块：暗色在右、浅色在左
-    const int knobD = trackH - 6;
-    int kx = dark ? cx + trackW - knobD - 3 : cx + 3;
-    air::ui::Rect knob = { kx, cy + 3, kx + knobD, cy + 3 + knobD };
+    const int knobD  = trackH - Px(6);
+    const int inset  = (trackH - knobD) / 2;
+    int kx = dark ? cx + trackW - knobD - inset : cx + inset;
+    air::ui::Rect knob = { kx, cy + inset, kx + knobD, cy + inset + knobD };
     g.FillRound(knob, dark ? p.primaryText : RGB(255, 255, 255), knobD / 2);
     // 微阴影感：滑块下缘一层深描边（浅色模式）
     if (!dark)
@@ -365,46 +418,120 @@ void ConfigPage::DrawDarkToggle(Canvas& g, const air::ui::Rect& content)
 }
 
 // ============================================================
-// 纵向滚动（卡片区高于视口时由滚轮驱动）
+// 纵向滚动：滚轮 / 滚动条拖动 / PageUp·PageDown·Home·End
 // ============================================================
+int ConfigPage::MaxScroll() const
+{
+    return (m_contentH > m_viewH) ? (m_contentH - m_viewH) : 0;
+}
+
+void ConfigPage::SetScroll(int v)
+{
+    const int maxScroll = MaxScroll();
+    if (v < 0) v = 0;
+    if (v > maxScroll) v = maxScroll;
+    if (v == m_scroll) return;
+    m_scroll = v;
+
+    // 滚动条画在内容区右侧的外边距里（不属于 m_content），只失效内容区
+    // 会让滑块停在原位，所以这里把右侧那条一起标脏。
+    if (m_content.right > m_content.left) {
+        air::ui::Rect dirty = m_content;
+        dirty.right += Px(12);
+        InvalidateRegion(dirty);
+    } else if (m_shell) {
+        m_shell->InvalidateContent();
+    }
+}
+
 bool ConfigPage::OnMouseWheel(int delta, air::ui::Point pt)
 {
     (void)pt;   // 整页只有一个滚动体，滚轮落在哪一列都滚同一段
-    const int maxScroll = (m_contentH > m_viewH) ? (m_contentH - m_viewH) : 0;
-    if (maxScroll <= 0 || delta == 0) return false;
+    if (MaxScroll() <= 0 || delta == 0) return false;
 
-    // 一格滚轮（120）约两行半卡片行；触控板的小 delta 按比例走。
-    int next = m_scroll - (delta * 60) / 120;
-    if (next < 0) next = 0;
-    if (next > maxScroll) next = maxScroll;
+    // 一格滚轮（120）走三行卡片行，与行距同源，滚动后行仍对齐；
+    // 触控板的小 delta 按比例走。
+    const int step = Px(26) * 3;
+    const int next = m_scroll - (delta * step) / 120;
     if (next == m_scroll) return false;
-    m_scroll = next;
+    SetScroll(next);
     return true;
 }
 
 void ConfigPage::ClampScroll()
 {
-    const int maxScroll = (m_contentH > m_viewH) ? (m_contentH - m_viewH) : 0;
     if (m_scroll < 0) m_scroll = 0;
-    if (m_scroll > maxScroll) m_scroll = maxScroll;
+    if (m_scroll > MaxScroll()) m_scroll = MaxScroll();
+}
+
+// 滚动条几何（客户区绝对坐标）：轨道在内容区右侧外边距里。
+bool ConfigPage::HitScrollBar(air::ui::Point pt) const
+{
+    return m_rcScrollTrack.right > m_rcScrollTrack.left &&
+           arecord::detail::Hit(m_rcScrollTrack, pt);
+}
+
+// 把滑块顶部放到 thumbTop（轨道内相对位置），反算滚动偏移。
+void ConfigPage::ScrollThumbTo(int thumbTop)
+{
+    const int trackH = m_rcScrollTrack.bottom - m_rcScrollTrack.top;
+    const int thumbH = m_rcScrollThumb.bottom - m_rcScrollThumb.top;
+    const int travel = trackH - thumbH;
+    const int maxScroll = MaxScroll();
+    if (travel <= 0 || maxScroll <= 0) return;
+
+    int rel = thumbTop - m_rcScrollTrack.top;
+    if (rel < 0) rel = 0;
+    if (rel > travel) rel = travel;
+    SetScroll((rel * maxScroll + travel / 2) / travel);
+}
+
+bool ConfigPage::OnKey(int vkey)
+{
+    if (MaxScroll() <= 0) return false;
+
+    // 翻页留一行重叠，避免滚动后读不到跨页的那一行。
+    const int pageStep = m_viewH > Px(26) * 2 ? m_viewH - Px(26) : m_viewH;
+    int next = m_scroll;
+    switch (vkey) {
+    case vkey::PageDown: next += pageStep; break;
+    case vkey::PageUp:   next -= pageStep; break;
+    case vkey::Home:     next  = 0;        break;
+    case vkey::End:      next  = MaxScroll(); break;
+    default: return false;
+    }
+
+    if (next < 0) next = 0;
+    if (next > MaxScroll()) next = MaxScroll();
+    if (next == m_scroll) return false;
+    SetScroll(next);
+    return true;
 }
 
 void ConfigPage::DrawScrollBar(Canvas& g, const air::ui::Rect& content)
 {
+    m_rcScrollTrack = {};
+    m_rcScrollThumb = {};
     if (m_contentH <= m_viewH || m_viewH <= 0) return;
 
     // 画在内容区右侧的外边距里：不压卡片，也不吃内容宽度。
-    const int trackX   = content.right + 4;
+    const int barW     = Px(4);
+    const int trackX   = content.right + Px(4);
     const int trackTop = content.top;
     const int trackH   = m_viewH;
     int thumbH = trackH * m_viewH / m_contentH;
-    if (thumbH < 24) thumbH = 24;
+    const int minThumb = Px(24);
+    if (thumbH < minThumb) thumbH = minThumb;
     if (thumbH > trackH) thumbH = trackH;
 
     const int maxScroll = m_contentH - m_viewH;
     const int travel = trackH - thumbH;
     const int thumbTop = trackTop + travel * m_scroll / maxScroll;
 
-    air::ui::Rect thumb = { trackX, thumbTop, trackX + 4, thumbTop + thumbH };
-    g.FillRound(thumb, Pal().chipBorder, 2);
+    // 热区比可见条宽：4px 的细条不方便点中。
+    m_rcScrollTrack = { trackX - Px(4), trackTop,
+                        trackX + barW + Px(4), trackTop + trackH };
+    m_rcScrollThumb = { trackX, thumbTop, trackX + barW, thumbTop + thumbH };
+
+    g.FillRound(m_rcScrollThumb, Pal().chipBorder, barW / 2);
 }

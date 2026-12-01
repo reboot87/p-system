@@ -452,7 +452,8 @@ Metrics MetricsForDpi(const Metrics& base, int dpi)
 
 void ApplyDpi(const Metrics& base, int dpi)
 {
-    SetMetrics(MetricsForDpi(base, dpi));
+    // 同时记下 DPI，Px() 才能把 96 DPI 设计值换算到当前比例。
+    SetMetrics(MetricsForDpi(base, dpi), dpi <= 0 ? 96 : dpi);
 }
 
 // ============================================================

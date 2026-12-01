@@ -312,7 +312,7 @@ bool Shell::Create(InstanceHandle hInstance, const ShellOptions& options)
     // g_metrics 是默认 Metrics()（或 JSON 主题的 96-DPI 值），尚未被任何
     // 缩放改过。存下来供 WM_DPICHANGED 时重新 ForDpi，避免对已缩放值二次放大。
     m_baseMetrics = Mx();
-    SetMetrics(m_baseMetrics.ForDpi(m_dpi));
+    SetMetrics(m_baseMetrics.ForDpi(m_dpi), m_dpi);
     if (m_opt.dark) SetPalette(DarkPalette());
 
     if (!RegisterWindowClass(hInstance)) {
@@ -773,7 +773,7 @@ void Shell::ApplyDpiChange(int newDpi)
     const int oldDpi = m_dpi;
     m_dpi = newDpi;
     m_fonts.Create(m_dpi);
-    SetMetrics(m_baseMetrics.ForDpi(m_dpi));
+    SetMetrics(m_baseMetrics.ForDpi(m_dpi), m_dpi);
     diag::Log(L"[dpi] ApplyDpiChange %d -> %d Mx.searchH=%d Mx.itemH=%d",
               oldDpi, m_dpi, Mx().searchH, Mx().itemH);
     if (m_dpiChanged) m_dpiChanged(m_dpi);
@@ -1588,12 +1588,27 @@ MessageResult Shell::HandleMessage(WindowHandle hwnd, MessageId msg, MessageWPar
         return 0;
     }
 
+    case WM_KEYDOWN: {
+        // 只转给当前页：焦点在原生子控件（编辑框 / 列表）时消息不会到
+        // 这里，控件自身的键盘语义不受影响；模态弹层期间也不转发。
+        if (!m_modalActive) {
+            if (IPage* p = CurrentPage()) {
+                if (p->OnKey((int)wParam)) {
+                    InvalidateRectRect(HwndOf(hwnd), m_content);
+                    return 0;
+                }
+            }
+        }
+        break;   // 页面不吃：交回系统默认处理
+    }
+
     case WM_MOUSEWHEEL: {
         // 滚轮只转给当前页。子控件（编辑框 / 列表）拿得到自己的滚轮
         // 消息，不会落到宿主；lParam 是屏幕坐标，先转到客户区。
         POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
         ScreenToClient(HwndOf(hwnd), &pt);
-        if (pt.x < m_content.left || pt.x >= m_content.right ||
+        // 右侧留出页面外边距：滚动条画在那里，指针停在滚动条上也应滚动。
+        if (pt.x < m_content.left || pt.x >= m_content.right + 16 ||
             pt.y < m_content.top  || pt.y >= m_content.bottom) {
             break;   // 指针不在内容区：交回系统默认处理
         }
